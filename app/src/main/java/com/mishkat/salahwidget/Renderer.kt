@@ -47,7 +47,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?)
 
     /** Same inner margin as the bar panel, so both sections line up. */
-    val sidePad get() = dp(16f)
+    val sidePad get() = dp(12f)
 
     private fun stripPaint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size
@@ -59,10 +59,10 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
 
     private val nameSal get() = sp(13f)
-    private val nameAux get() = sp(12f)
+    private val nameAux get() = sp(13f) // one size for every name
     private val timeSz get() = sp(15f)
     private val cap = 0.72f
-    private val nameToTime get() = dp(8f)
+    private val nameToTime get() = dp(11f)
     private val timeToLine get() = dp(10f)
     private val lineW get() = dp(2.2f)
     private val padV get() = dp(10f)
@@ -73,27 +73,49 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         return maxOf(n, stripPaint(timeSz * kt).measureText(c.time))
     }
 
-    /** Work out rows and type sizes. Salah names always share one size; other labels shrink first. */
+    /** Where a long name may break onto a second line. */
+    private fun breakName(n: String): List<String> = when (n) {
+        "Midnight" -> listOf("Mid-", "night")
+        "Sunrise" -> listOf("Sun-", "rise")
+        "Maghrib" -> listOf("Magh-", "rib")
+        "Jumu'ah" -> listOf("Jumu-", "'ah")
+        else -> if (' ' in n) listOf(n.substringBefore(' '), n.substringAfter(' ')) else listOf(n)
+    }
+
+    /**
+     * Work out rows and type sizes. Every name keeps one size: a name that does not fit runs to two lines.
+     * Only if that is still not enough does everything shrink together.
+     */
     private fun layoutStrip(widthPx: Int, cells: List<Cell>): StripLayout {
         val inner = widthPx - 2 * sidePad
-        val minGap = dp(6f)
-        fun total(row: List<Cell>, k: Float, ka: Float, kt: Float) = row.sumOf { colWidth(it, k, ka, kt).toDouble() }.toFloat() + minGap * (row.size - 1)
-        var rows = listOf(cells)
-        if (total(cells, 0.8f, 0.75f, 0.8f) > inner) rows = listOf(cells.take(5), cells.drop(5))
-        var k = 1f; var ka = 1f; var kt = 1f
-        fun worst() = rows.maxOf { total(it, k, ka, kt) }
-        // Other labels give way first, down to three quarters.
-        while (worst() > inner && ka > 0.75f) ka -= 0.02f
-        // Then everything together.
+        val minGap = dp(12f)
+        fun total(row: List<Cell>, k: Float, kt: Float) = row.sumOf { colWidth(it, k, k, kt).toDouble() }.toFloat() + minGap * (row.size - 1)
+        var all = cells
+        var rows = listOf(all)
+        fun worst(k: Float, kt: Float) = rows.maxOf { total(it, k, kt) }
+        // Wrap the names that are wider than their time, widest first, until the row fits.
+        val tp = stripPaint(timeSz)
+        val np = stripPaint(nameSal)
+        val order = all.indices.sortedByDescending { np.measureText(all[it].lines.joinToString(" ")) - tp.measureText(all[it].time) }
+        for (i in order) {
+            if (worst(1f, 1f) <= inner) break
+            val c = all[i]
+            if (c.lines.size == 1 && np.measureText(c.lines[0]) > tp.measureText(c.time)) {
+                val broken = breakName(c.lines[0])
+                if (broken.size > 1) { all = all.toMutableList().also { it[i] = c.copy(lines = broken) }; rows = listOf(all) }
+            }
+        }
+        // Very narrow widgets: two rows.
+        if (worst(0.8f, 0.8f) > inner) rows = listOf(all.take(5), all.drop(5))
+        var k = 1f; var kt = 1f
         var guard = 0
-        while (worst() > inner && guard++ < 60) { k *= 0.98f; ka *= 0.98f; kt *= 0.98f }
-        ka = minOf(ka, k * nameSal / nameAux)
+        while (worst(k, kt) > inner && guard++ < 60) { k *= 0.98f; kt *= 0.98f }
         val lineH = nameSal * k * 1.2f
         val natural = rows.sumOf { row ->
             val content = lineH * (row.maxOf { it.lines.size } - 1) + nameSal * k * cap + nameToTime + timeSz * kt * cap + timeToLine + lineW / 2
             (padV + content + padV).toDouble()
         }.toFloat() + rowGap * (rows.size - 1)
-        return StripLayout(rows, k, ka, kt, natural)
+        return StripLayout(rows, k, k, kt, natural)
     }
 
     fun stripNaturalHeight(widthPx: Int, cells: List<Cell>): Int = layoutStrip(widthPx, cells).natural.toInt()
@@ -167,16 +189,16 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     }
 
     /** Single bar: the two names and the bar. Times and countdown are views under it. */
-    fun singleHeightPx(): Int { val name = text(15f, Color.WHITE, true); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
+    fun singleHeightPx(): Int { val name = text(15f, Color.WHITE, false); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
 
     fun stagesHeightPx(): Int {
-        val n = text(15f, Color.WHITE, true); val sm = text(15f, grey, false)
+        val n = text(15f, Color.WHITE, false); val sm = text(15f, grey, false)
         return (dp(8f) - n.ascent() + n.descent() + dp(6f) + dp(10f) + dp(8f) - sm.ascent() + sm.descent()).toInt()
     }
 
     fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
         val pad = sidePad
-        val name = text(15f, Color.WHITE, true)
+        val name = text(15f, Color.WHITE, false)
         val h = singleHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -194,9 +216,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
         val pad = sidePad
         val inner = widthPx - 2 * pad
-        val nameDone = text(15f, Color.WHITE, true)
-        val nameNext = text(15f, Color.WHITE, true)
-        val nameLater = text(15f, dim, true)
+        val nameDone = text(15f, Color.WHITE, false)
+        val nameNext = text(15f, Color.WHITE, false)
+        val nameLater = text(15f, dim, false)
         val small = text(15f, grey, false)
         val h = stagesHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
