@@ -214,13 +214,15 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             if (prefs.showFasting) {
                 val todayPts = PrayerCalc.dayTimes(day, prefs)
                 val (label, at) = when {
-                    now < todayPts[0].at -> "Suhoor ends" to todayPts[0].at
-                    now < todayPts[5].at -> "Iftar begins" to todayPts[5].at
-                    else -> "Suhoor ends" to PrayerCalc.dayTimes(day + 1, prefs)[0].at
+                    now < todayPts[0].at -> "Suhoor ends in" to todayPts[0].at
+                    now < todayPts[5].at -> "Iftar begins in" to todayPts[5].at
+                    else -> "Suhoor ends in" to PrayerCalc.dayTimes(day + 1, prefs)[0].at
                 }
                 v.setViewVisibility(R.id.fast_box, View.VISIBLE)
                 v.setTextViewText(R.id.fast_label, label)
-                v.setTextViewText(R.id.fast_time, hm(at))
+                // Time left as hh:mm, rounded up to the minute; refreshed every minute.
+                val mins = ((at - now + 59_999L) / 60_000L).coerceAtLeast(0L)
+                v.setTextViewText(R.id.fast_time, "%02d:%02d".format(mins / 60, mins % 60))
                 v.setTextViewTextSize(R.id.fast_label, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
                 v.setTextViewTextSize(R.id.fast_time, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
                 v.setInt(R.id.fast_bg, "setColorFilter", 0xFF1E1F23.toInt())
