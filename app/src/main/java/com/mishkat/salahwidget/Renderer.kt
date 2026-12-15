@@ -62,17 +62,18 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         }
         val nameSal = sp(13.5f); val nameAux = sp(12f)
         val timeSal = sp(15f); val timeAux = sp(15f)
-        // Names and times shrink separately, so the times stay as large as the columns allow.
-        var k = 1f
-        var kt = 1f
+        // Salah names, other names and times each shrink on their own, so a long label such as
+        // "Last ⅓" can get smaller without changing the size of the salah names.
+        var k = 1f      // salah names
+        var ka = 1f     // other names
+        var kt = 1f     // times
         for (c in cells) {
-            val np = paint(if (c.salah) nameSal else nameAux)
-            val tp = paint(if (c.salah) timeSal else timeAux)
-            val wn = c.lines.maxOf { np.measureText(it) }
-            val wt = tp.measureText(c.time)
-            if (wn * k > fit) k = fit / wn
+            val wn = c.lines.maxOf { paint(if (c.salah) nameSal else nameAux).measureText(it) }
+            val wt = paint(if (c.salah) timeSal else timeAux).measureText(c.time)
+            if (c.salah) { if (wn * k > fit) k = fit / wn } else { if (wn * ka > fit) ka = fit / wn }
             if (wt * kt > fit) kt = fit / wt
         }
+        ka = minOf(ka, k * nameSal / nameAux) // other names never larger than salah names
         // Vertical rhythm, measured from the visible tops and bottoms of the letters,
         // so the space above the names equals the space below the underline.
         val cap = 0.72f
@@ -108,7 +109,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                     cv.drawRoundRect(RectF(cx - colW / 2 + dp(1.5f), top + padV - m, cx + colW / 2 - dp(1.5f), top + padV + inner + m), dp(10f), dp(10f), plate)
                 }
                 val col = if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
-                val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col }
+                val np = paint(if (c.salah) nameSal * k else nameAux * ka).apply { color = col }
                 val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
                 if (c.salah) {
