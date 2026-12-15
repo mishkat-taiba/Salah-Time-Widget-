@@ -92,8 +92,12 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             redraw(app)
             val now = System.currentTimeMillis()
             // Not a wake-up alarm: it runs while the phone is in use and costs nothing while it sleeps.
-            app.getSystemService(AlarmManager::class.java)
-                .set(AlarmManager.RTC, (now / 60_000L + 1) * 60_000L + 300L, tickIntent(app))
+            val am = app.getSystemService(AlarmManager::class.java)
+            val at = (now / 60_000L + 1) * 60_000L + 300L
+            // Exact, so phone makers' battery managers cannot push it back; RTC, so it never wakes a sleeping phone.
+            val exact = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            runCatching { if (exact) am.setExact(AlarmManager.RTC, at, tickIntent(app)) else am.set(AlarmManager.RTC, at, tickIntent(app)) }
+                .onFailure { am.set(AlarmManager.RTC, at, tickIntent(app)) }
         }
 
         private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {

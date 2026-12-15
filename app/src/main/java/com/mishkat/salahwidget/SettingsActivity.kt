@@ -37,6 +37,11 @@ class SettingsActivity : Activity() {
         render()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::list.isInitialized) render()
+    }
+
     override fun onPause() {
         super.onPause()
         SalahWidgetProvider.refreshAll(this)
@@ -131,6 +136,19 @@ class SettingsActivity : Activity() {
             c.addView(slider("Times row shade", prefs.stripShade) { prefs.stripShade = it })
             c.addView(slider("Bar shade", prefs.barShade) { prefs.barShade = it })
             c.addView(colorRow("Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it })
+        }
+
+        // Battery: let the widget update on time
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            list.addView(Button(this).apply {
+                text = "Keep the widget on time (battery setting)"
+                setOnClickListener {
+                    runCatching {
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+                    }
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
         }
 
         list.addView(Button(this).apply {
