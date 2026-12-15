@@ -58,7 +58,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
 
-    private val nameSal get() = sp(13.5f)
+    private val nameSal get() = sp(13f)
     private val nameAux get() = sp(12f)
     private val timeSz get() = sp(15f)
     private val cap = 0.72f
@@ -163,7 +163,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     fun singleHeightPx(): Int { val name = text(15f, Color.WHITE, true); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
 
     fun stagesHeightPx(): Int {
-        val n = text(14f, Color.WHITE, true); val sm = text(13f, grey, false)
+        val n = text(15f, Color.WHITE, true); val sm = text(15f, grey, false)
         return (dp(8f) - n.ascent() + n.descent() + dp(6f) + dp(10f) + dp(8f) - sm.ascent() + sm.descent()).toInt()
     }
 
@@ -187,10 +187,10 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
         val pad = sidePad
         val inner = widthPx - 2 * pad
-        val nameDone = text(14f, Color.WHITE, true)
-        val nameNext = text(14f, prefs.nextColor, true)
-        val nameLater = text(14f, dim, true)
-        val small = text(13f, grey, false)
+        val nameDone = text(15f, Color.WHITE, true)
+        val nameNext = text(15f, prefs.nextColor, true)
+        val nameLater = text(15f, dim, true)
+        val small = text(15f, grey, false)
         val h = stagesHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

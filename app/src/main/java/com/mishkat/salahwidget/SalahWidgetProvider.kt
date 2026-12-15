@@ -55,6 +55,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TICK = "com.mishkat.salahwidget.TICK"
+        // Type scale: the clock, the temperature, then just two sizes for everything else.
+        const val BODY = 15f   // the bar, and the times in the row
+        const val SMALL = 13f  // date, fasting, weather lines, names in the row
 
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, SalahWidgetProvider::class.java).setAction(ACTION_TICK)
@@ -133,7 +136,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val hj = runCatching { PrayerCalc.hijri(day) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
-            v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
             // Fasting: the next fast. Before today's Maghrib that is today; after it, tomorrow.
             if (prefs.showFasting) {
@@ -143,7 +146,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.fast_row, View.VISIBLE)
                 v.setTextViewText(R.id.fast_suhoor, "Suhoor ends ${hm(pts[0].at)}")
                 v.setTextViewText(R.id.fast_iftar, "Iftar begins ${hm(pts[5].at)}")
-                for (t in intArrayOf(R.id.fast_suhoor, R.id.fast_iftar)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+                for (t in intArrayOf(R.id.fast_suhoor, R.id.fast_iftar)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
             } else v.setViewVisibility(R.id.fast_row, View.GONE)
 
             // Weather
@@ -160,7 +163,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             }
             v.setTextViewText(R.id.wx_place, prefs.place)
             v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
-            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
             // The row of times
             val cells = s.strip.map { p ->
@@ -175,9 +178,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // Sections 2 and 3 share one height: the taller of the two sets it.
             val padPx = (8 * density).toInt()
             val panelNatural = if (s.stages != null)
-                2 * padPx + r.textViewHeight(15f) + r.stagesHeightPx()
+                2 * padPx + r.textViewHeight(BODY) + r.stagesHeightPx()
             else
-                2 * padPx + r.singleHeightPx() + r.textViewHeight(15f)
+                2 * padPx + r.singleHeightPx() + r.textViewHeight(BODY)
             val stripNatural = r.stripNaturalHeight(widthPx, cells)
             val shared = maxOf(panelNatural, stripNatural)
             v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade, shared))
@@ -217,7 +220,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setInt(R.id.panel_bg, "setImageAlpha", (shade * 255 / 100).coerceIn(0, 255))
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
-                v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
+                v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
             return v
         }
     }
