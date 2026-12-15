@@ -191,7 +191,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#D9DADE"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:fontFamily="monospace"
@@ -208,7 +208,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:fontFamily="monospace"
@@ -218,7 +218,7 @@
                 android:layout_weight="1"
                 android:gravity="end"
                 android:textColor="#D9DADE"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>

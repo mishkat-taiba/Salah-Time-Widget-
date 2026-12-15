@@ -215,7 +215,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val todayPts = PrayerCalc.dayTimes(day, prefs)
                 val (label, at) = when {
                     now < todayPts[0].at -> "Suhoor ends in" to todayPts[0].at
-                    now < todayPts[5].at -> "Iftar begins in" to todayPts[5].at
+                    now < todayPts[5].at -> "Time till iftar" to todayPts[5].at
                     else -> "Suhoor ends in" to PrayerCalc.dayTimes(day + 1, prefs)[0].at
                 }
                 v.setViewVisibility(R.id.fast_box, View.VISIBLE)
