@@ -73,47 +73,57 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             if (wn * k > fit) k = fit / wn
             if (wt * kt > fit) kt = fit / wt
         }
-        val lineH = nameSal * k * 1.2f
+        // Vertical rhythm, measured from the visible tops and bottoms of the letters,
+        // so the space above the names equals the space below the underline.
+        val cap = 0.72f
+        val nSize = nameSal * k
         val tSize = timeSal * kt
-        val under = dp(9f) // room for the underline below the times
-        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(6f) + tSize * 1.25f + under
-        val gap = dp(6f)
-        val h = (dp(8f) + rows.sumOf { rowH(it).toDouble() }.toFloat() + gap * (rows.size - 1) + dp(8f)).toInt()
+        val lineH = nSize * 1.2f
+        val padV = dp(10f)           // equal top and bottom space inside the row
+        val nameToTime = dp(8f)
+        val timeToLine = dp(10f)     // underline sits well below the digits
+        val lineW = dp(2.2f)
+        fun content(row: List<Cell>) = lineH * (row.maxOf { it.lines.size } - 1) + nSize * cap + nameToTime + tSize * cap + timeToLine + lineW / 2
+        val rowGap = dp(8f)
+        val h = (rows.sumOf { (padV + content(it) + padV).toDouble() }.toFloat() + rowGap * (rows.size - 1)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(shade * 255 / 100, 0, 0, 0) }
         if (shade > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
-        var top = dp(8f)
+        var top = 0f
         for (row in rows) {
-            val rh = rowH(row)
-            val timeBase = top + rh - tSize * 0.25f - under
+            val inner = content(row)
+            val firstNameBase = top + padV + nSize * cap
+            val extra = lineH * (row.maxOf { it.lines.size } - 1)
+            val timeBase = firstNameBase + extra + nameToTime + tSize * cap
+            val uy = timeBase + timeToLine
             // Centre a shorter row under a longer one.
             val offset = padX + (perRow - row.size) * colW / 2
             row.forEachIndexed { i, c ->
                 val cx = offset + colW * i + colW / 2
-                // Next salah: a darker plate behind the whole column instead of a colour.
+                // Next salah: a darker plate behind the whole column, with the same space above and below.
                 if (c.mark != null) {
                     val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.mark ?: 0 }
-                    cv.drawRoundRect(RectF(cx - colW / 2 + dp(1.5f), top - dp(5f), cx + colW / 2 - dp(1.5f), top + rh + dp(3f)), dp(10f), dp(10f), plate)
+                    val m = padV * 0.6f
+                    cv.drawRoundRect(RectF(cx - colW / 2 + dp(1.5f), top + padV - m, cx + colW / 2 - dp(1.5f), top + padV + inner + m), dp(10f), dp(10f), plate)
                 }
                 val col = if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
                 val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col }
                 val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
-                // Salah times: a short, thick underline set well below the digits.
                 if (c.salah) {
                     val half = tp.measureText(c.time) * 0.28f
-                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = dp(2.2f); strokeCap = Paint.Cap.ROUND; setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
-                    val uy = timeBase + dp(6f)
+                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
-                var y = timeBase - tSize * 1.05f - dp(6f)
+                // Names: last line just above the time.
+                var y = timeBase - tSize * cap - nameToTime
                 for (line in c.lines.reversed()) {
                     cv.drawText(line, cx, y, np)
                     y -= lineH
                 }
             }
-            top += rh + gap
+            top += padV + inner + padV + rowGap
         }
         return bmp
     }
