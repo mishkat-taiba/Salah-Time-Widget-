@@ -152,7 +152,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
             // The row of times
             val cells = s.strip.map { p ->
-                val lines = when (p.key) { "midnight" -> listOf("Mid-", "night"); "lastthird" -> listOf("Last", "third"); else -> listOf(p.name) }
+                val lines = when (p.key) { "midnight" -> listOf("½ Night"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
                 val color = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> prefs.iqamaColor
                     s.iqamaFor == null && p.key == s.nextSalah.key && p.at == s.nextSalah.at -> prefs.nextColor
@@ -160,12 +160,12 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, color)
             }
-            v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells))
+            v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade))
 
             // The bar
             val elapsedBase = { target: Long -> SystemClock.elapsedRealtime() + (target - now) }
             if (s.stages != null) {
-                v.setInt(R.id.panel, "setBackgroundResource", R.drawable.bg_panel)
+                v.setInt(R.id.panel_bg, "setColorFilter", 0xFF1E1F23.toInt())
                 v.setViewVisibility(R.id.head_row, View.VISIBLE)
                 v.setViewVisibility(R.id.foot_row, View.GONE)
                 v.setTextViewText(R.id.head_next, "Next: ${s.stages[s.stageNext].name}")
@@ -178,7 +178,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val from = if (iq) s.iqamaFor!! else s.from
                 val to = if (iq) Point("iqama", "Iqama", s.iqamaAt, false) else s.to
                 val fromLabel = if (iq) "${from.name} adhan" else from.name
-                v.setInt(R.id.panel, "setBackgroundResource", if (iq) R.drawable.bg_panel_iqama else R.drawable.bg_panel)
+                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) 0xFF0E3E2C.toInt() else 0xFF1E1F23.toInt())
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
                 v.setImageViewBitmap(R.id.bar_img, r.single(widthPx, now, from, to, iq, prefs, fromLabel, to.name))
@@ -190,6 +190,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
+            // In the iqama window the panel stays well shaded so the countdown reads.
+            val shade = if (s.iqamaFor != null) maxOf(prefs.barShade, 70) else prefs.barShade
+            v.setInt(R.id.panel_bg, "setImageAlpha", (shade * 255 / 100).coerceIn(0, 255))
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 15f * scale)

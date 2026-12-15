@@ -45,13 +45,13 @@ class Renderer(private val density: Float, private val scale: Float) {
     data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val color: Int?)
 
     /** The times. One row when they fit, else two rows (5 and 4). Type shrinks together until every column fits. */
-    fun strip(widthPx: Int, cells: List<Cell>): Bitmap {
+    fun strip(widthPx: Int, cells: List<Cell>, shade: Int): Bitmap {
         val padX = dp(3f)
         val oneRow = (widthPx - 2 * padX) / cells.size >= dp(36f) * scale.coerceAtMost(1f)
         val rows = if (oneRow) listOf(cells) else listOf(cells.take(5), cells.drop(5))
         val perRow = rows.maxOf { it.size }
         val colW = (widthPx - 2 * padX) / perRow
-        val fit = colW * 0.95f
+        val fit = colW * 0.84f // leaves a clear gap between columns
         fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             typeface = Typeface.DEFAULT
@@ -59,7 +59,7 @@ class Renderer(private val density: Float, private val scale: Float) {
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
         val nameSal = sp(12f); val nameAux = sp(12f)
-        val timeSal = sp(16f); val timeAux = sp(16f)
+        val timeSal = sp(15f); val timeAux = sp(15f)
         // Names and times shrink separately, so the times stay as large as the columns allow.
         var k = 1f
         var kt = 1f
@@ -73,13 +73,13 @@ class Renderer(private val density: Float, private val scale: Float) {
         }
         val lineH = nameSal * k * 1.2f
         val tSize = timeSal * kt
-        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(3f) + tSize * 1.25f
+        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(6f) + tSize * 1.25f
         val gap = dp(6f)
         val h = (dp(8f) + rows.sumOf { rowH(it).toDouble() }.toFloat() + gap * (rows.size - 1) + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2E000000 }
-        cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(shade * 255 / 100, 0, 0, 0) }
+        if (shade > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
         var top = dp(8f)
         for (row in rows) {
             val rh = rowH(row)
@@ -92,7 +92,7 @@ class Renderer(private val density: Float, private val scale: Float) {
                 val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col }
                 val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col; isUnderlineText = c.salah }
                 cv.drawText(c.time, cx, timeBase, tp)
-                var y = timeBase - tSize * 1.05f - dp(3f)
+                var y = timeBase - tSize * 1.05f - dp(6f)
                 for (line in c.lines.reversed()) {
                     cv.drawText(line, cx, y, np)
                     y -= lineH

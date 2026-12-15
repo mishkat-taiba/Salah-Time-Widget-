@@ -96,13 +96,23 @@
         android:adjustViewBounds="true"
         android:scaleType="fitCenter" />
 
-    <!-- The bar panel -->
+    <!-- The bar panel: a shape behind (adjustable shade), content on top -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp">
+
+    <ImageView
+        android:id="@+id/panel_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_panel_solid" />
+
     <LinearLayout
         android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_panel"
         android:orientation="vertical"
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
@@ -194,4 +204,5 @@
                 android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

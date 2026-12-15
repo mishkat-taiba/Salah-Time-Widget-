@@ -85,6 +85,13 @@ class Prefs(context: Context) {
     var background: Int
         get() = p.getInt("bg", 0)
         set(v) = p.edit().putInt("bg", v).apply()
+    /** Shade behind the row of times and behind the bar, 0 to 100 % */
+    var stripShade: Int
+        get() = p.getInt("shade_strip", 18)
+        set(v) = p.edit().putInt("shade_strip", v.coerceIn(0, 100)).apply()
+    var barShade: Int
+        get() = p.getInt("shade_bar", 84)
+        set(v) = p.edit().putInt("shade_bar", v.coerceIn(0, 100)).apply()
     var celsius: Boolean
         get() = p.getBoolean("celsius", true)
         set(v) = p.edit().putBoolean("celsius", v).apply()

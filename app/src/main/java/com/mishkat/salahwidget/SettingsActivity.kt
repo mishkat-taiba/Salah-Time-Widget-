@@ -106,6 +106,8 @@ class SettingsActivity : Activity() {
             c.addView(choice("Clock size", listOf("M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it })
             c.addView(choice("Text size", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it })
             c.addView(choice("Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it })
+            c.addView(stepper("Times row shade", prefs.stripShade, 0, 100, "%", step = 5) { prefs.stripShade = it })
+            c.addView(stepper("Bar shade", prefs.barShade, 0, 100, "%", step = 5) { prefs.barShade = it })
             c.addView(colorRow("Next salah colour", prefs.nextColor) { prefs.nextColor = it })
             c.addView(colorRow("Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it })
         }
@@ -183,7 +185,7 @@ class SettingsActivity : Activity() {
         return r
     }
 
-    private fun stepper(label: String, start: Int, min: Int, max: Int, unit: String, signed: Boolean = false, onSet: (Int) -> Unit): View {
+    private fun stepper(label: String, start: Int, min: Int, max: Int, unit: String, signed: Boolean = false, step: Int = 1, onSet: (Int) -> Unit): View {
         val (r, _) = line(label)
         var value = start
         val shown = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; minWidth = px(64) }
@@ -194,9 +196,9 @@ class SettingsActivity : Activity() {
             setOnClickListener { value = (value + delta).coerceIn(min, max); onSet(value); show() }
         }
         show()
-        r.addView(btn("−", -1), LinearLayout.LayoutParams(px(36), px(36)))
+        r.addView(btn("−", -step), LinearLayout.LayoutParams(px(36), px(36)))
         r.addView(shown)
-        r.addView(btn("+", 1), LinearLayout.LayoutParams(px(36), px(36)))
+        r.addView(btn("+", step), LinearLayout.LayoutParams(px(36), px(36)))
         return r
     }
 
