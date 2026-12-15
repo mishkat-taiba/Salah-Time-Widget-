@@ -135,6 +135,17 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
 
+            // Fasting: the next fast. Before today's Maghrib that is today; after it, tomorrow.
+            if (prefs.showFasting) {
+                val todayPts = PrayerCalc.dayTimes(day, prefs)
+                val fastDay = if (now < todayPts[5].at) day else day + 1
+                val pts = if (fastDay == day) todayPts else PrayerCalc.dayTimes(fastDay, prefs)
+                v.setViewVisibility(R.id.fast_row, View.VISIBLE)
+                v.setTextViewText(R.id.fast_suhoor, "Suhoor ends ${hm(pts[0].at)}")
+                v.setTextViewText(R.id.fast_iftar, "Iftar begins ${hm(pts[5].at)}")
+                for (t in intArrayOf(R.id.fast_suhoor, R.id.fast_iftar)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+            } else v.setViewVisibility(R.id.fast_row, View.GONE)
+
             // Weather
             val w = Weather.saved(prefs)
             if (w != null) {

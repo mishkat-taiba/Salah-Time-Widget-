@@ -93,6 +93,10 @@ class Prefs(context: Context) {
     fun shows(key: String): Boolean = p.getBoolean("show_$key", true)
     fun setShows(key: String, v: Boolean) = p.edit().putBoolean("show_$key", v).apply()
 
+    var showFasting: Boolean
+        get() = p.getBoolean("fasting", true)
+        set(v) = p.edit().putBoolean("fasting", v).apply()
+
     var font: Int
         get() = p.getInt("font", 0).coerceIn(0, FONT_NAMES.size - 1)
         set(v) = p.edit().putInt("font", v).apply()
