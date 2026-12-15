@@ -40,6 +40,8 @@ class SettingsActivity : Activity() {
     override fun onPause() {
         super.onPause()
         SalahWidgetProvider.refreshAll(this)
+        val app = applicationContext
+        if (Weather.stale(prefs, System.currentTimeMillis())) Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
     }
 
     private fun px(v: Int) = (v * d).toInt()
@@ -110,7 +112,12 @@ class SettingsActivity : Activity() {
 
         list.addView(Button(this).apply {
             text = "Refresh widget now"
-            setOnClickListener { prefs.wxAt = 0L; SalahWidgetProvider.refreshAll(this@SettingsActivity); Toast.makeText(this@SettingsActivity, "Updated", Toast.LENGTH_SHORT).show() }
+            setOnClickListener {
+                SalahWidgetProvider.refreshAll(this@SettingsActivity)
+                val app = applicationContext
+                Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
+                Toast.makeText(this@SettingsActivity, "Updating", Toast.LENGTH_SHORT).show()
+            }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
 
         val count = AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, SalahWidgetProvider::class.java)).size

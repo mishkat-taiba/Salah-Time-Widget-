@@ -6,51 +6,34 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Time and dates on the left, weather on the right -->
+    <!-- Time on the left, weather on the right -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <LinearLayout
+        <TextClock
+            android:id="@+id/clock"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextClock
-                android:id="@+id/clock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:format12Hour="h:mm"
-                android:format24Hour="H:mm"
-                android:includeFontPadding="false"
-                android:shadowColor="#66000000"
-                android:shadowDy="1"
-                android:shadowRadius="4"
-                android:textColor="#FFFFFF"
-                android:textSize="72sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:maxLines="2"
-                android:shadowColor="#66000000"
-                android:shadowDy="1"
-                android:shadowRadius="4"
-                android:textColor="#EEFFFFFF"
-                android:textSize="15sp" />
-        </LinearLayout>
+            android:format12Hour="h:mm"
+            android:format24Hour="H:mm"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textColor="#FFFFFF"
+            android:textSize="72sp"
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
-            android:orientation="vertical"
-            android:paddingTop="4dp">
+            android:orientation="vertical">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -79,8 +62,7 @@
 
             <TextView
                 android:id="@+id/wx_cond"
-                style="@style/WxLine"
-                android:textSize="14sp" />
+                style="@style/WxLine" />
 
             <TextView
                 android:id="@+id/wx_hl"
@@ -92,79 +74,58 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- All the times in one row -->
-    <LinearLayout
-        android:id="@+id/strip"
+    <!-- Both dates on one line, full width -->
+    <TextView
+        android:id="@+id/date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_strip"
-        android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="4dp"
-        android:paddingBottom="8dp">
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="4"
+        android:textColor="#EEFFFFFF"
+        android:textSize="15sp" />
 
-        <TextView android:id="@+id/c0" style="@style/Cell" />
-        <TextView android:id="@+id/c1" style="@style/Cell" />
-        <TextView android:id="@+id/c2" style="@style/Cell" />
-        <TextView android:id="@+id/c3" style="@style/Cell" />
-        <TextView android:id="@+id/c4" style="@style/Cell" />
-        <TextView android:id="@+id/c5" style="@style/Cell" />
-        <TextView android:id="@+id/c6" style="@style/Cell" />
-        <TextView android:id="@+id/c7" style="@style/Cell" />
-        <TextView android:id="@+id/c8" style="@style/Cell" />
-    </LinearLayout>
+    <!-- All the times: drawn as one picture so every column fits -->
+    <ImageView
+        android:id="@+id/strip_img"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:adjustViewBounds="true"
+        android:scaleType="fitCenter" />
 
-    <!-- The bar to the next point, drawn as a picture, with live countdowns over it -->
-    <FrameLayout
+    <!-- The bar panel -->
+    <LinearLayout
         android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp">
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_panel"
+        android:orientation="vertical"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
 
-        <ImageView
-            android:id="@+id/bar_img"
+        <!-- Stages style: "Next: X" and the countdown on top -->
+        <LinearLayout
+            android:id="@+id/head_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:adjustViewBounds="true"
-            android:scaleType="fitXY" />
-
-        <LinearLayout
-            android:id="@+id/cd_bottom"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="11dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
 
             <TextView
-                android:id="@+id/cd_label_b"
-                android:layout_width="wrap_content"
+                android:id="@+id/head_next"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
-                android:textColor="#D9DADE"
-                android:textSize="15sp" />
-
-            <Chronometer
-                android:id="@+id/chrono_b"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/cd_top"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/cd_label_t"
@@ -182,5 +143,56 @@
                 android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
-    </FrameLayout>
+
+        <ImageView
+            android:id="@+id/bar_img"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter" />
+
+        <!-- Single style: times at the ends, countdown in the middle -->
+        <LinearLayout
+            android:id="@+id/foot_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/foot_from"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#D9DADE"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/cd_label_b"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:textColor="#D9DADE"
+                android:textSize="15sp" />
+
+            <Chronometer
+                android:id="@+id/chrono_b"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/foot_to"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:textColor="#D9DADE"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

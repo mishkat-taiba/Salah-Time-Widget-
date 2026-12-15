@@ -8,13 +8,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 
-/** Draws the dark bar panel and the weather icon as pictures. Sizes are in dp, times density. */
+/** Draws the parts that views cannot lay out well: the row of times, the bars, the weather icon. */
 class Renderer(private val density: Float, private val scale: Float) {
     private fun dp(v: Float) = v * density
     private fun sp(v: Float) = v * density * scale
 
-    private val panelColor = Color.argb(214, 30, 31, 35)
-    private val iqamaPanelColor = Color.argb(225, 14, 62, 44)
     private val trackColor = Color.rgb(85, 86, 92)
     private val grey = Color.rgb(217, 218, 222)
     private val dim = Color.rgb(169, 171, 177)
@@ -23,10 +21,6 @@ class Renderer(private val density: Float, private val scale: Float) {
         textSize = sp(size); this.color = color
         typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
-
-    /** Height in dp for each style, so the countdown views can sit over it. */
-    fun singleHeightDp() = 92f * scale.coerceAtLeast(1f)
-    fun stagesHeightDp() = 112f * scale.coerceAtLeast(1f)
 
     private fun fmt(ms: Long, h24: Boolean): String {
         val z = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
@@ -47,46 +41,82 @@ class Renderer(private val density: Float, private val scale: Float) {
         }
     }
 
-    /** Single bar: names at the ends, the bar, times at the ends. The countdown goes in the middle below. */
-    fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, h24: Boolean, fromLabel: String, toLabel: String): Bitmap {
-        val h = dp(singleHeightDp()).toInt()
+    /** One column of the row of times. */
+    data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val color: Int?)
+
+    /** The row of times. All type shrinks together until the widest column fits. */
+    fun strip(widthPx: Int, cells: List<Cell>): Bitmap {
+        val n = cells.size
+        val padX = dp(6f)
+        val colW = (widthPx - 2 * padX) / n
+        val fit = colW * 0.92f
+        fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            typeface = Typeface.DEFAULT
+            textAlign = Paint.Align.CENTER
+            setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
+        }
+        val nameSal = sp(12.5f); val nameAux = sp(10.5f)
+        val timeSal = sp(15.5f); val timeAux = sp(13f)
+        var k = 1f
+        for (c in cells) {
+            val np = paint(if (c.salah) nameSal else nameAux)
+            val tp = paint(if (c.salah) timeSal else timeAux)
+            val widest = maxOf(c.lines.maxOf { np.measureText(it) }, tp.measureText(c.time))
+            if (widest * k > fit) k = fit / widest
+        }
+        val lines = cells.maxOf { it.lines.size }
+        val lineH = nameSal * k * 1.2f
+        val tSize = timeSal * k
+        val h = (dp(8f) + lineH * lines + dp(3f) + tSize * 1.25f + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (iqama) iqamaPanelColor else panelColor }
-        c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
-        val pad = dp(16f)
-        val name = text(17f, Color.WHITE, true)
-        val top = dp(12f) - name.ascent()
-        c.drawText(fromLabel, pad, top, name)
-        val toW = name.measureText(toLabel)
-        c.drawText(toLabel, widthPx - pad - toW, top, name)
-        val barTop = top + name.descent() + dp(9f)
-        val fill = if (iqama) prefs.iqamaColor else Color.WHITE
-        val track = if (iqama) Color.rgb(47, 107, 83) else trackColor
-        roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
-        val small = text(14f, grey, false)
-        val base = barTop + dp(10f) + dp(9f) - small.ascent()
-        c.drawText(fmt(from.at, h24), pad, base, small)
-        val t2 = fmt(to.at, h24)
-        c.drawText(t2, widthPx - pad - small.measureText(t2), base, small)
+        val cv = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2E000000 }
+        cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
+        val timeBase = h - dp(8f) - tSize * 0.25f
+        cells.forEachIndexed { i, c ->
+            val cx = padX + colW * i + colW / 2
+            val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
+            val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col; isUnderlineText = c.salah }
+            val tp = paint((if (c.salah) timeSal else timeAux) * k).apply { color = col }
+            cv.drawText(c.time, cx, timeBase, tp)
+            var y = timeBase - tSize * 1.05f - dp(3f)
+            for (line in c.lines.reversed()) {
+                cv.drawText(line, cx, y, np)
+                y -= lineH
+            }
+        }
         return bmp
     }
 
-    /** Stages: names over even sections, times under them. The countdown goes top right. */
-    fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
-        val h = dp(stagesHeightDp()).toInt()
+    /** Single bar: the two names and the bar. Times and countdown are views under it. */
+    fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
+        val pad = dp(16f)
+        val name = text(17f, Color.WHITE, true)
+        val h = (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = panelColor }
-        c.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
+        val top = -name.ascent()
+        c.drawText(fromLabel, pad, top, name)
+        c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
+        val barTop = top + name.descent() + dp(8f)
+        val fill = if (iqama) prefs.iqamaColor else Color.WHITE
+        val track = if (iqama) Color.rgb(47, 107, 83) else trackColor
+        roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
+        return bmp
+    }
+
+    /** Stages: names over even sections, times under them. "Next" and the countdown are views above it. */
+    fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
         val pad = dp(16f)
         val inner = widthPx - 2 * pad
-        val head = text(15f, grey, false)
-        val headBold = text(15f, Color.WHITE, true)
-        var y = dp(12f) - head.ascent()
-        c.drawText("Next: ", pad, y, head)
-        c.drawText(pts[nextIdx].name, pad + head.measureText("Next: "), y, headBold)
-
+        val nameDone = text(14f, Color.WHITE, true)
+        val nameNext = text(14f, prefs.nextColor, true)
+        val nameLater = text(14f, dim, true)
+        val small = text(13f, grey, false)
+        val h = (dp(8f) - nameDone.ascent() + nameDone.descent() + dp(6f) + dp(10f) + dp(8f) - small.ascent() + small.descent()).toInt()
+        val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
         val seg = pts.size - 1
         fun xAt(i: Int) = pad + inner * i / seg
         fun place(p: Paint, s: String, i: Int, yy: Float) {
@@ -94,11 +124,7 @@ class Renderer(private val density: Float, private val scale: Float) {
             val x = when (i) { 0 -> pad; seg -> widthPx - pad - w; else -> xAt(i) - w / 2 }
             c.drawText(s, x, yy, p)
         }
-        y += head.descent() + dp(8f)
-        val nameDone = text(14f, Color.WHITE, true)
-        val nameNext = text(14f, prefs.nextColor, true)
-        val nameLater = text(14f, dim, true)
-        val ny = y - nameDone.ascent()
+        val ny = dp(8f) - nameDone.ascent()
         pts.forEachIndexed { i, p -> place(if (i < nextIdx) nameDone else if (i == nextIdx) nameNext else nameLater, p.name, i, ny) }
         val barTop = ny + nameDone.descent() + dp(6f)
         val gap = dp(5f)
@@ -107,7 +133,6 @@ class Renderer(private val density: Float, private val scale: Float) {
             val r = xAt(i + 1) - if (i == seg - 1) 0f else gap / 2
             roundBar(c, l, barTop, r, dp(10f), share(now, pts[i].at, pts[i + 1].at), Color.WHITE, trackColor)
         }
-        val small = text(13f, grey, false)
         val ty = barTop + dp(10f) + dp(8f) - small.ascent()
         pts.forEachIndexed { i, p -> place(small, fmt(p.at, h24), i, ty) }
         return bmp
