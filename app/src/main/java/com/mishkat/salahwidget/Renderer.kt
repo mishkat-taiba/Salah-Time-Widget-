@@ -46,94 +46,131 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     /** One column of the row of times. mark: a soft plate behind it (next salah, or the iqama window), or null. */
     data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?)
 
-    /** The times. One row when they fit, else two rows (5 and 4). Type shrinks together until every column fits. */
-    fun strip(widthPx: Int, cells: List<Cell>, shade: Int): Bitmap {
-        val padX = dp(3f)
-        val oneRow = (widthPx - 2 * padX) / cells.size >= dp(36f) * scale.coerceAtMost(1f)
-        val rows = if (oneRow) listOf(cells) else listOf(cells.take(5), cells.drop(5))
-        val perRow = rows.maxOf { it.size }
-        val colW = (widthPx - 2 * padX) / perRow
-        val fit = colW * 0.84f // leaves a clear gap between columns
-        fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = size
-            typeface = regular
-            textAlign = Paint.Align.CENTER
-            setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
-        }
-        val nameSal = sp(13.5f); val nameAux = sp(12f)
-        val timeSal = sp(15f); val timeAux = sp(15f)
-        // Salah names, other names and times each shrink on their own, so a long label such as
-        // "Last ⅓" can get smaller without changing the size of the salah names.
-        var k = 1f      // salah names
-        var ka = 1f     // other names
-        var kt = 1f     // times
-        for (c in cells) {
-            val wn = c.lines.maxOf { paint(if (c.salah) nameSal else nameAux).measureText(it) }
-            val wt = paint(if (c.salah) timeSal else timeAux).measureText(c.time)
-            if (c.salah) { if (wn * k > fit) k = fit / wn } else { if (wn * ka > fit) ka = fit / wn }
-            if (wt * kt > fit) kt = fit / wt
-        }
-        ka = minOf(ka, k * nameSal / nameAux) // other names never larger than salah names
-        // Vertical rhythm, measured from the visible tops and bottoms of the letters,
-        // so the space above the names equals the space below the underline.
-        val cap = 0.72f
-        val nSize = nameSal * k
-        val tSize = timeSal * kt
-        val lineH = nSize * 1.2f
-        val padV = dp(10f)           // equal top and bottom space inside the row
-        val nameToTime = dp(8f)
-        val timeToLine = dp(10f)     // underline sits well below the digits
-        val lineW = dp(2.2f)
-        fun content(row: List<Cell>) = lineH * (row.maxOf { it.lines.size } - 1) + nSize * cap + nameToTime + tSize * cap + timeToLine + lineW / 2
-        val rowGap = dp(8f)
-        val h = (rows.sumOf { (padV + content(it) + padV).toDouble() }.toFloat() + rowGap * (rows.size - 1)).toInt()
+    /** Same inner margin as the bar panel, so both sections line up. */
+    val sidePad get() = dp(16f)
+
+    private fun stripPaint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        typeface = regular
+        textAlign = Paint.Align.CENTER
+        setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
+    }
+
+    private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
+
+    private val nameSal get() = sp(13.5f)
+    private val nameAux get() = sp(12f)
+    private val timeSz get() = sp(15f)
+    private val cap = 0.72f
+    private val nameToTime get() = dp(8f)
+    private val timeToLine get() = dp(10f)
+    private val lineW get() = dp(2.2f)
+    private val padV get() = dp(10f)
+    private val rowGap get() = dp(8f)
+
+    private fun colWidth(c: Cell, k: Float, ka: Float, kt: Float): Float {
+        val n = c.lines.maxOf { stripPaint(if (c.salah) nameSal * k else nameAux * ka).measureText(it) }
+        return maxOf(n, stripPaint(timeSz * kt).measureText(c.time))
+    }
+
+    /** Work out rows and type sizes. Salah names always share one size; other labels shrink first. */
+    private fun layoutStrip(widthPx: Int, cells: List<Cell>): StripLayout {
+        val inner = widthPx - 2 * sidePad
+        val minGap = dp(6f)
+        fun total(row: List<Cell>, k: Float, ka: Float, kt: Float) = row.sumOf { colWidth(it, k, ka, kt).toDouble() }.toFloat() + minGap * (row.size - 1)
+        var rows = listOf(cells)
+        if (total(cells, 0.8f, 0.75f, 0.8f) > inner) rows = listOf(cells.take(5), cells.drop(5))
+        var k = 1f; var ka = 1f; var kt = 1f
+        fun worst() = rows.maxOf { total(it, k, ka, kt) }
+        // Other labels give way first, down to three quarters.
+        while (worst() > inner && ka > 0.75f) ka -= 0.02f
+        // Then everything together.
+        var guard = 0
+        while (worst() > inner && guard++ < 60) { k *= 0.98f; ka *= 0.98f; kt *= 0.98f }
+        ka = minOf(ka, k * nameSal / nameAux)
+        val lineH = nameSal * k * 1.2f
+        val natural = rows.sumOf { row ->
+            val content = lineH * (row.maxOf { it.lines.size } - 1) + nameSal * k * cap + nameToTime + timeSz * kt * cap + timeToLine + lineW / 2
+            (padV + content + padV).toDouble()
+        }.toFloat() + rowGap * (rows.size - 1)
+        return StripLayout(rows, k, ka, kt, natural)
+    }
+
+    fun stripNaturalHeight(widthPx: Int, cells: List<Cell>): Int = layoutStrip(widthPx, cells).natural.toInt()
+
+    /**
+     * The row of times. Columns are spread edge to edge inside the same side margin as the bar,
+     * so the first name starts where the bar's text starts. Taller targets add equal space above and below.
+     */
+    fun strip(widthPx: Int, cells: List<Cell>, shade: Int, targetH: Int = 0): Bitmap {
+        val L = layoutStrip(widthPx, cells)
+        val h = maxOf(L.natural.toInt(), targetH)
+        val extra = (h - L.natural) / 2f
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(shade * 255 / 100, 0, 0, 0) }
         if (shade > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
-        var top = 0f
-        for (row in rows) {
-            val inner = content(row)
-            val firstNameBase = top + padV + nSize * cap
-            val extra = lineH * (row.maxOf { it.lines.size } - 1)
-            val timeBase = firstNameBase + extra + nameToTime + tSize * cap
+        val nSize = nameSal * L.k
+        val tSize = timeSz * L.kt
+        val lineH = nSize * 1.2f
+        val inner = widthPx - 2 * sidePad
+        var top = extra
+        for (row in L.rows) {
+            val content = lineH * (row.maxOf { it.lines.size } - 1) + nSize * cap + nameToTime + tSize * cap + timeToLine + lineW / 2
+            val firstNameBase = top + padV + nSize * cap + lineH * (row.maxOf { it.lines.size } - 1)
+            val timeBase = firstNameBase + nameToTime + tSize * cap
             val uy = timeBase + timeToLine
-            // Centre a shorter row under a longer one.
-            val offset = padX + (perRow - row.size) * colW / 2
+            val widths = row.map { colWidth(it, L.k, L.ka, L.kt) }
+            val gap = if (row.size > 1) (inner - widths.sum()) / (row.size - 1) else 0f
+            var x = sidePad + if (row.size == 1) (inner - widths[0]) / 2 else 0f
             row.forEachIndexed { i, c ->
-                val cx = offset + colW * i + colW / 2
-                // Next salah: a darker plate behind the whole column, with the same space above and below.
+                val w = widths[i]
+                val cx = x + w / 2
                 if (c.mark != null) {
                     val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.mark ?: 0 }
                     val m = padV * 0.6f
-                    cv.drawRoundRect(RectF(cx - colW / 2 + dp(1.5f), top + padV - m, cx + colW / 2 - dp(1.5f), top + padV + inner + m), dp(10f), dp(10f), plate)
+                    cv.drawRoundRect(RectF(cx - w / 2 - dp(7f), top + padV - m, cx + w / 2 + dp(7f), top + padV + content + m), dp(10f), dp(10f), plate)
                 }
                 val col = if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
-                val np = paint(if (c.salah) nameSal * k else nameAux * ka).apply { color = col }
-                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
+                val np = stripPaint(if (c.salah) nameSal * L.k else nameAux * L.ka).apply { color = col }
+                val tp = stripPaint(tSize).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
                 if (c.salah) {
                     val half = tp.measureText(c.time) * 0.28f
                     val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
-                // Names: last line just above the time.
                 var y = timeBase - tSize * cap - nameToTime
                 for (line in c.lines.reversed()) {
                     cv.drawText(line, cx, y, np)
                     y -= lineH
                 }
+                x += w + gap
             }
-            top += padV + inner + padV + rowGap
+            top += padV + content + padV + rowGap
         }
         return bmp
     }
 
+    /** Height a TextView of this size takes, font padding included. */
+    fun textViewHeight(sizeSp: Float): Int {
+        val p = Paint().apply { textSize = sp(sizeSp); typeface = regular }
+        val fm = p.fontMetricsInt
+        return fm.bottom - fm.top
+    }
+
     /** Single bar: the two names and the bar. Times and countdown are views under it. */
+    fun singleHeightPx(): Int { val name = text(15f, Color.WHITE, true); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
+
+    fun stagesHeightPx(): Int {
+        val n = text(14f, Color.WHITE, true); val sm = text(13f, grey, false)
+        return (dp(8f) - n.ascent() + n.descent() + dp(6f) + dp(10f) + dp(8f) - sm.ascent() + sm.descent()).toInt()
+    }
+
     fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
-        val pad = dp(16f)
+        val pad = sidePad
         val name = text(15f, Color.WHITE, true)
-        val h = (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt()
+        val h = singleHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val top = -name.ascent()
@@ -148,13 +185,13 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     /** Stages: names over even sections, times under them. "Next" and the countdown are views above it. */
     fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
-        val pad = dp(16f)
+        val pad = sidePad
         val inner = widthPx - 2 * pad
         val nameDone = text(14f, Color.WHITE, true)
         val nameNext = text(14f, prefs.nextColor, true)
         val nameLater = text(14f, dim, true)
         val small = text(13f, grey, false)
-        val h = (dp(8f) - nameDone.ascent() + nameDone.descent() + dp(6f) + dp(10f) + dp(8f) - small.ascent() + small.descent()).toInt()
+        val h = stagesHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val seg = pts.size - 1

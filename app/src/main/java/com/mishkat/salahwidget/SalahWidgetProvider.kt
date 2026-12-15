@@ -153,7 +153,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
             // The row of times
             val cells = s.strip.map { p ->
-                val lines = when (p.key) { "midnight" -> listOf("½ Night"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
+                val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
                 val mark = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (prefs.iqamaColor and 0x00FFFFFF) or 0x8C000000.toInt()
                     s.iqamaFor == null && p.key == s.nextSalah.key && p.at == s.nextSalah.at -> 0x47000000
@@ -161,7 +161,17 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, mark)
             }
-            v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade))
+            // Sections 2 and 3 share one height: the taller of the two sets it.
+            val padPx = (8 * density).toInt()
+            val panelNatural = if (s.stages != null)
+                2 * padPx + r.textViewHeight(15f) + r.stagesHeightPx()
+            else
+                2 * padPx + r.singleHeightPx() + r.textViewHeight(15f)
+            val stripNatural = r.stripNaturalHeight(widthPx, cells)
+            val shared = maxOf(panelNatural, stripNatural)
+            v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade, shared))
+            val extra = shared - panelNatural
+            v.setViewPadding(R.id.panel, 0, padPx + extra / 2, 0, padPx + extra - extra / 2)
 
             // The bar
             val elapsedBase = { target: Long -> SystemClock.elapsedRealtime() + (target - now) }
