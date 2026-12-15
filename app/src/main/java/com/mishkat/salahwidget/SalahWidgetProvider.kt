@@ -131,17 +131,15 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.wx_icon, View.VISIBLE)
                 v.setImageViewBitmap(R.id.wx_icon, r.weatherIcon(w.code, w.day))
                 v.setTextViewText(R.id.wx_temp, "${w.temp.roundToInt()}°")
-                v.setTextViewText(R.id.wx_cond, Weather.word(w.code))
-                v.setTextViewText(R.id.wx_hl, "H ${w.hi.roundToInt()}°  L ${w.lo.roundToInt()}°")
+                v.setTextViewText(R.id.wx_cond, "${Weather.word(w.code)} · H ${w.hi.roundToInt()}° L ${w.lo.roundToInt()}°")
             } else {
                 v.setViewVisibility(R.id.wx_icon, View.GONE)
                 v.setTextViewText(R.id.wx_temp, "")
                 v.setTextViewText(R.id.wx_cond, "Weather loading")
-                v.setTextViewText(R.id.wx_hl, "")
             }
             v.setTextViewText(R.id.wx_place, prefs.place)
-            v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 34f * scale)
-            for (t in intArrayOf(R.id.wx_cond, R.id.wx_hl, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 13.5f * scale)
+            v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 30f * scale)
+            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 13.5f * scale)
 
             // The row of times
             val cells = s.strip.map { p ->

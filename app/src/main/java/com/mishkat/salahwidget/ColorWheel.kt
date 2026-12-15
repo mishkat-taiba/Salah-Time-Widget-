@@ -99,13 +99,13 @@ object ColorPicker {
             override fun onStopTrackingTouch(s: SeekBar) {}
         })
         wheel.onChange = { paintPreview() }
-        val swatches = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val swatches = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_HORIZONTAL }
         for (c in PRESETS) {
             val sw = View(context).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke((1 * d).toInt(), Color.GRAY) }
                 setOnClickListener { wheel.setColor(c); slider.progress = (wheel.value * 100).toInt(); paintPreview() }
             }
-            swatches.addView(sw, LinearLayout.LayoutParams(0, (32 * d).toInt(), 1f).apply { setMargins((4 * d).toInt(), 0, (4 * d).toInt(), 0) })
+            swatches.addView(sw, LinearLayout.LayoutParams((30 * d).toInt(), (30 * d).toInt()).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) })
         }
         box.addView(wheel)
         box.addView(slider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * d).toInt() })

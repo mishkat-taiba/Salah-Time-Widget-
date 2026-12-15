@@ -46,8 +46,8 @@
 
                 <ImageView
                     android:id="@+id/wx_icon"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
                     android:layout_marginEnd="6dp" />
 
                 <TextView
@@ -59,16 +59,12 @@
                     android:shadowDy="1"
                     android:shadowRadius="4"
                     android:textColor="#FFFFFF"
-                    android:textSize="34sp"
+                    android:textSize="30sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/wx_cond"
-                style="@style/WxLine" />
-
-            <TextView
-                android:id="@+id/wx_hl"
                 style="@style/WxLine" />
 
             <TextView
