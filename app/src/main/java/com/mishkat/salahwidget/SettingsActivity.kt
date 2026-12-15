@@ -114,6 +114,9 @@ class SettingsActivity : Activity() {
         // Widget look
         card("Widget") { c ->
             c.addView(choice("Timeline", listOf("Single bar", "Stages"), prefs.timeline) { prefs.timeline = it })
+            c.addView(row("Font", FONT_NAMES[prefs.font]) {
+                AlertDialog.Builder(this).setTitle("Font").setItems(FONT_NAMES.toTypedArray()) { _, i -> prefs.font = i; render() }.show()
+            })
             c.addView(choice("Clock size", listOf("M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it })
             c.addView(choice("Text size", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it })
             c.addView(choice("Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it })

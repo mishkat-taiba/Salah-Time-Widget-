@@ -38,6 +38,10 @@ val DEFAULT_IQAMA = mapOf("fajr" to 25, "dhuhr" to 15, "asr" to 15, "maghrib" to
 const val DEFAULT_NEXT_COLOR = 0xFFF6DF94.toInt()
 const val DEFAULT_IQAMA_COLOR = 0xFF7BE3B0.toInt()
 
+/** Fonts built into Android, so nothing is downloaded. */
+val FONT_NAMES = listOf("Default", "Light", "Condensed", "Serif", "Monospace")
+val FONT_FAMILIES = listOf("sans-serif", "sans-serif-light", "sans-serif-condensed", "serif", "monospace")
+
 class Prefs(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
 
@@ -88,6 +92,10 @@ class Prefs(context: Context) {
     /** Optional points: sunrise, duha, midnight, lastthird. Shown unless turned off. */
     fun shows(key: String): Boolean = p.getBoolean("show_$key", true)
     fun setShows(key: String, v: Boolean) = p.edit().putBoolean("show_$key", v).apply()
+
+    var font: Int
+        get() = p.getInt("font", 0).coerceIn(0, FONT_NAMES.size - 1)
+        set(v) = p.edit().putInt("font", v).apply()
 
     /** Shade behind the row of times and behind the bar, 0 to 100 % */
     var stripShade: Int

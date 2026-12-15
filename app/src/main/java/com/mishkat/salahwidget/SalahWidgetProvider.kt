@@ -94,7 +94,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         }
 
         private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
-            val v = RemoteViews(context.packageName, R.layout.widget)
+            val layout = when (prefs.font) { 1 -> R.layout.widget_light; 2 -> R.layout.widget_condensed; 3 -> R.layout.widget_serif; 4 -> R.layout.widget_mono; else -> R.layout.widget }
+            val v = RemoteViews(context.packageName, layout)
             val now = System.currentTimeMillis()
             val s = Schedule.at(now, prefs)
             val opts = manager.getAppWidgetOptions(id)
@@ -107,7 +108,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val h24 = DateFormat.is24HourFormat(context)
             val zone = ZoneId.systemDefault()
             val density = context.resources.displayMetrics.density
-            val r = Renderer(density, scale)
+            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font])
             fun hm(ms: Long): String {
                 val z = Instant.ofEpochMilli(ms).atZone(zone)
                 val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }

@@ -9,7 +9,9 @@ import android.graphics.RectF
 import android.graphics.Typeface
 
 /** Draws the parts that views cannot lay out well: the row of times, the bars, the weather icon. */
-class Renderer(private val density: Float, private val scale: Float) {
+class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif") {
+    private val regular: Typeface = Typeface.create(family, Typeface.NORMAL)
+    private val bold: Typeface = Typeface.create(family, Typeface.BOLD)
     private fun dp(v: Float) = v * density
     private fun sp(v: Float) = v * density * scale
 
@@ -19,7 +21,7 @@ class Renderer(private val density: Float, private val scale: Float) {
 
     private fun text(size: Float, color: Int, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(size); this.color = color
-        typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        typeface = if (bold) this@Renderer.bold else regular
     }
 
     private fun fmt(ms: Long, h24: Boolean): String {
@@ -54,7 +56,7 @@ class Renderer(private val density: Float, private val scale: Float) {
         val fit = colW * 0.84f // leaves a clear gap between columns
         fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
-            typeface = Typeface.DEFAULT
+            typeface = regular
             textAlign = Paint.Align.CENTER
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
