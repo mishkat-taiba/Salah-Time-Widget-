@@ -98,6 +98,29 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val exact = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
             runCatching { if (exact) am.setExact(AlarmManager.RTC, at, tickIntent(app)) else am.set(AlarmManager.RTC, at, tickIntent(app)) }
                 .onFailure { am.set(AlarmManager.RTC, at, tickIntent(app)) }
+
+            // A second, guaranteed alarm at the next moment the widget must change (an adhan, an iqama ending,
+            // sunrise, midnight...). It may wake the phone briefly, a dozen or so times a day, so a countdown
+            // never runs past zero into negative numbers.
+            val change = nextChange(app, now)
+            if (change != null) {
+                val pi = PendingIntent.getBroadcast(app, 2, Intent(app, SalahWidgetProvider::class.java).setAction(ACTION_TICK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                runCatching {
+                    if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, change + 500L, pi)
+                    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, change + 500L, pi)
+                }
+            }
+        }
+
+        /** The next time anything on the widget changes: every point of today and tomorrow, and each iqama end. */
+        private fun nextChange(app: Context, now: Long): Long? {
+            val prefs = Prefs(app)
+            val d = PrayerCalc.today(now)
+            val pts = (d..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) }
+            val iqamaEnds = pts.filter { it.salah }.map { it.at + prefs.iqama(it.key) * 60_000L }
+            val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            return (pts.map { it.at } + iqamaEnds + midnightLocal).filter { it > now }.minOrNull()
         }
 
         private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
