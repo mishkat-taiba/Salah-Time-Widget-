@@ -188,7 +188,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
                 val mark = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
-                    s.iqamaFor == null && p.key == s.nextSalah.key -> 0x47000000
+                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> 0x47000000
                     else -> null
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, mark)

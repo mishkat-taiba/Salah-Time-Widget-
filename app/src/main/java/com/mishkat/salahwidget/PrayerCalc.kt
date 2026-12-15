@@ -105,7 +105,7 @@ object PrayerCalc {
 /** What the widget shows at one moment. */
 data class Snapshot(
     val strip: List<Point>,          // the nine times in the row
-    val nextSalah: Point,            // gold in the row
+    val nextSalah: Point?,           // the column highlighted in the row (the current period), or none
     val iqamaFor: Point?,            // set between an adhan and its iqama
     val iqamaAt: Long,
     val from: Point,                 // single bar: last point
@@ -138,8 +138,10 @@ object Schedule {
         val anchors = full.filter { it.salah || it.key == "sunrise" || (prefs.ishaEndsMidnight && it.key == "midnight") }
         val barFrom = anchors.last { it.at <= now }
         val barTo = anchors.first { it.at > now }
-        // Highlight in the row: the next salah, or sunrise / midnight when that is the deadline that matters now.
-        val highlight = if (barTo.salah) nextSalah else barTo
+        // Highlight in the row: the prayer whose time it is now. It moves only when the next period begins.
+        // After sunrise (Fajr has ended) or after midnight (if Isha ends at midnight) that period is Sunrise or
+        // Midnight, which is highlighted only if shown in the row; otherwise nothing is.
+        val highlight: Point? = barFrom.takeIf { it.salah || prefs.shows(it.key) }
         val prev = all.last { it.at <= now } // for the stages view
         var stages: List<Point>? = null
         var stageNext = 0
