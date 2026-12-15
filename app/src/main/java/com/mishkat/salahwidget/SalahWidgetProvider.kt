@@ -164,7 +164,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val cells = s.strip.map { p ->
                 val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
                 val mark = when {
-                    s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (prefs.iqamaColor and 0x00FFFFFF) or 0x8C000000.toInt()
+                    s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
                     s.iqamaFor == null && p.key == s.nextSalah.key && p.at == s.nextSalah.at -> 0x47000000
                     else -> null
                 }
@@ -198,15 +198,15 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val from = if (iq) s.iqamaFor!! else s.from
                 val to = if (iq) Point("iqama", "Iqama", s.iqamaAt, false) else s.to
                 val fromLabel = if (iq) "${from.name} adhan" else from.name
-                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) 0xFF0E3E2C.toInt() else 0xFF1E1F23.toInt())
+                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) Tone.deep(prefs.iqamaColor) else 0xFF1E1F23.toInt())
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
                 v.setImageViewBitmap(R.id.bar_img, r.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
-                v.setTextColor(R.id.cd_label_b, if (iq) prefs.iqamaColor else 0xFFD9DADE.toInt())
-                v.setTextColor(R.id.chrono_b, if (iq) prefs.iqamaColor else 0xFFFFFFFF.toInt())
+                v.setTextColor(R.id.cd_label_b, 0xFFD9DADE.toInt())
+                v.setTextColor(R.id.chrono_b, 0xFFFFFFFF.toInt())
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }

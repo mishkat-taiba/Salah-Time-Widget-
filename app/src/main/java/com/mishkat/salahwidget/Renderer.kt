@@ -8,6 +8,25 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 
+/** Colour helpers: keep any colour the user picks readable. */
+object Tone {
+    private fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
+    fun mix(a: Int, b: Int, t: Float): Int {
+        fun m(sh: Int) = (ch(a, sh) * (1 - t) + ch(b, sh) * t).toInt().coerceIn(0, 255)
+        return Color.rgb(m(16), m(8), m(0))
+    }
+    /** Relative luminance, 0 (black) to 1 (white). */
+    fun lum(c: Int): Double {
+        fun l(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * l(ch(c, 16)) + 0.7152 * l(ch(c, 8)) + 0.0722 * l(ch(c, 0))
+    }
+    fun contrast(a: Int, b: Int): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
+    /** A deep version of the colour that white text always reads on. */
+    fun deep(c: Int): Int { var d = mix(c, 0xFF1E1F23.toInt(), 0.35f); var guard = 0; while (contrast(Color.WHITE, d) < 7.0 && guard++ < 20) d = mix(d, Color.BLACK, 0.12f); return d }
+    /** The colour itself if it stands out on this ground, else white. */
+    fun onGround(c: Int, ground: Int): Int = if (contrast(c, ground) >= 3.0) c else Color.WHITE
+}
+
 /** Draws the parts that views cannot lay out well: the row of times, the bars, the weather icon. */
 class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif", private val fontScale: Float = 1f) {
     private val regular: Typeface = Typeface.create(family, Typeface.NORMAL)
@@ -207,8 +226,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         c.drawText(fromLabel, pad, top, name)
         c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
         val barTop = top + name.descent() + dp(8f)
-        val fill = if (iqama) prefs.iqamaColor else Color.WHITE
-        val track = if (iqama) Color.rgb(47, 107, 83) else trackColor
+        val fill = if (iqama) Tone.onGround(prefs.iqamaColor, Tone.deep(prefs.iqamaColor)) else Color.WHITE
+        val track = if (iqama) Color.argb(70, 255, 255, 255) else trackColor
         roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
         return bmp
     }
