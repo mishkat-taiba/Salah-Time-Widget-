@@ -46,12 +46,12 @@ class Renderer(private val density: Float, private val scale: Float) {
 
     /** The times. One row when they fit, else two rows (5 and 4). Type shrinks together until every column fits. */
     fun strip(widthPx: Int, cells: List<Cell>): Bitmap {
-        val padX = dp(6f)
+        val padX = dp(3f)
         val oneRow = (widthPx - 2 * padX) / cells.size >= dp(36f) * scale.coerceAtMost(1f)
         val rows = if (oneRow) listOf(cells) else listOf(cells.take(5), cells.drop(5))
         val perRow = rows.maxOf { it.size }
         val colW = (widthPx - 2 * padX) / perRow
-        val fit = colW * 0.92f
+        val fit = colW * 0.95f
         fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             typeface = Typeface.DEFAULT
@@ -59,16 +59,20 @@ class Renderer(private val density: Float, private val scale: Float) {
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
         val nameSal = sp(12.5f); val nameAux = sp(10.5f)
-        val timeSal = sp(15.5f); val timeAux = sp(13f)
+        val timeSal = sp(17f); val timeAux = sp(13.5f)
+        // Names and times shrink separately, so the times stay as large as the columns allow.
         var k = 1f
+        var kt = 1f
         for (c in cells) {
             val np = paint(if (c.salah) nameSal else nameAux)
             val tp = paint(if (c.salah) timeSal else timeAux)
-            val widest = maxOf(c.lines.maxOf { np.measureText(it) }, tp.measureText(c.time))
-            if (widest * k > fit) k = fit / widest
+            val wn = c.lines.maxOf { np.measureText(it) }
+            val wt = tp.measureText(c.time)
+            if (wn * k > fit) k = fit / wn
+            if (wt * kt > fit) kt = fit / wt
         }
         val lineH = nameSal * k * 1.2f
-        val tSize = timeSal * k
+        val tSize = timeSal * kt
         fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(3f) + tSize * 1.25f
         val gap = dp(6f)
         val h = (dp(8f) + rows.sumOf { rowH(it).toDouble() }.toFloat() + gap * (rows.size - 1) + dp(8f)).toInt()
@@ -86,7 +90,7 @@ class Renderer(private val density: Float, private val scale: Float) {
                 val cx = offset + colW * i + colW / 2
                 val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
                 val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col; isUnderlineText = c.salah }
-                val tp = paint((if (c.salah) timeSal else timeAux) * k).apply { color = col }
+                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
                 var y = timeBase - tSize * 1.05f - dp(3f)
                 for (line in c.lines.reversed()) {

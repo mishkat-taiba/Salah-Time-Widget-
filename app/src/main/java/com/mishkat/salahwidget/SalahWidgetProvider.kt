@@ -97,7 +97,13 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val v = RemoteViews(context.packageName, R.layout.widget)
             val now = System.currentTimeMillis()
             val s = Schedule.at(now, prefs)
-            val scale = prefs.textScale()
+            val opts = manager.getAppWidgetOptions(id)
+            // Draw at the widest width the launcher reports, so pictures shrink a little rather than stretch.
+            val wDp = maxOf(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)).takeIf { it > 0 } ?: 360
+            val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 400
+            // Everything keeps its proportions: type follows the widget's width (designed at 380 dp).
+            val fit = (wDp / 380f).coerceIn(0.55f, 1.3f)
+            val scale = prefs.textScale() * fit
             val h24 = DateFormat.is24HourFormat(context)
             val zone = ZoneId.systemDefault()
             val density = context.resources.displayMetrics.density
@@ -108,10 +114,6 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 return "%d:%02d".format(h, z.minute)
             }
 
-            val opts = manager.getAppWidgetOptions(id)
-            // Draw at the widest width the launcher reports, so pictures shrink a little rather than stretch.
-            val wDp = maxOf(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)).takeIf { it > 0 } ?: 360
-            val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 400
             val widthPx = ((wDp - 24) * density).toInt().coerceAtLeast((180 * density).toInt())
 
             // Tap anywhere: open settings
@@ -120,7 +122,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
 
             // Clock: smaller when the widget is short
-            val clockSp = prefs.clockSp() * (if (hDp < 300) 0.8f else 1f)
+            val clockSp = prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f)
             v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
 
             // Dates
