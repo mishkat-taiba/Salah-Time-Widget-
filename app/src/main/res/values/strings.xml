@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Salah Widget</string>
-    <string name="widget_name">Salah times</string>
-    <string name="widget_desc">Time, date, weather and prayer times</string>
+    <string name="widget_name">Salah times 4 wide</string>
+    <string name="widget_name3">Salah times 3 wide</string>
+    <string name="widget_name5">Salah times 5 wide</string>
+    <string name="widget_desc3">3 columns: times in two rows</string>
+    <string name="widget_desc4">4 columns</string>
+    <string name="widget_desc5">5 columns: the full row of times</string>
 </resources>

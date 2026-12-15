@@ -57,7 +57,7 @@ class SettingsActivity : Activity() {
             setPadding(px(6), px(8), px(6), px(4))
         })
         list.addView(TextView(this).apply {
-            text = "Add the widget from your home screen: long-press an empty space, tap Widgets, find Salah Widget. Changes here apply when you leave this screen."
+            text = "Add the widget from your home screen: long-press an empty space, tap Widgets, find Salah Widget. It comes in 3, 4 and 5 columns wide. Changes here apply when you leave this screen."
             textSize = 13f; setTextColor(Color.rgb(156, 161, 169)); setPadding(px(6), 0, px(6), px(8))
         })
 
@@ -120,7 +120,7 @@ class SettingsActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
 
-        val count = AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, SalahWidgetProvider::class.java)).size
+        val count = SalahWidgetProvider.placedCount(applicationContext)
         list.addView(TextView(this).apply {
             text = if (count == 0) "No widget placed yet." else "Widgets placed: $count"
             textSize = 12f; setTextColor(Color.rgb(156, 161, 169)); gravity = Gravity.CENTER; setPadding(0, px(12), 0, 0)

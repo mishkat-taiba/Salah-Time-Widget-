@@ -19,7 +19,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-class SalahWidgetProvider : AppWidgetProvider() {
+open class SalahWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         refreshAll(context)
@@ -61,8 +61,13 @@ class SalahWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        private fun ids(app: Context): IntArray =
-            AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, SalahWidgetProvider::class.java))
+        /** Every placed widget, of all three sizes. */
+        private fun ids(app: Context): IntArray {
+            val m = AppWidgetManager.getInstance(app)
+            return listOf(SalahWidgetProvider::class.java, SalahWidget3::class.java, SalahWidget5::class.java)
+                .flatMap { m.getAppWidgetIds(ComponentName(app, it)).toList() }.toIntArray()
+        }
+        fun placedCount(app: Context) = ids(app).size
 
         /** Network call: run off the main thread. Redraws when done. */
         fun fetchWeather(app: Context, prefs: Prefs) {
@@ -104,7 +109,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
             }
 
             val opts = manager.getAppWidgetOptions(id)
-            val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: 360
+            // Draw at the widest width the launcher reports, so pictures shrink a little rather than stretch.
+            val wDp = maxOf(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)).takeIf { it > 0 } ?: 360
             val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 400
             val widthPx = ((wDp - 24) * density).toInt().coerceAtLeast((180 * density).toInt())
 
@@ -188,3 +194,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/** The same widget, offered at 3 and 5 columns wide. The 4-wide one is SalahWidgetProvider. */
+class SalahWidget3 : SalahWidgetProvider()
+class SalahWidget5 : SalahWidgetProvider()

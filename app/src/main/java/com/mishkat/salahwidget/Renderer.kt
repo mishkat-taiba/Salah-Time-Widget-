@@ -44,11 +44,13 @@ class Renderer(private val density: Float, private val scale: Float) {
     /** One column of the row of times. */
     data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val color: Int?)
 
-    /** The row of times. All type shrinks together until the widest column fits. */
+    /** The times. One row when they fit, else two rows (5 and 4). Type shrinks together until every column fits. */
     fun strip(widthPx: Int, cells: List<Cell>): Bitmap {
-        val n = cells.size
         val padX = dp(6f)
-        val colW = (widthPx - 2 * padX) / n
+        val oneRow = (widthPx - 2 * padX) / cells.size >= dp(36f) * scale.coerceAtMost(1f)
+        val rows = if (oneRow) listOf(cells) else listOf(cells.take(5), cells.drop(5))
+        val perRow = rows.maxOf { it.size }
+        val colW = (widthPx - 2 * padX) / perRow
         val fit = colW * 0.92f
         fun paint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
@@ -65,26 +67,34 @@ class Renderer(private val density: Float, private val scale: Float) {
             val widest = maxOf(c.lines.maxOf { np.measureText(it) }, tp.measureText(c.time))
             if (widest * k > fit) k = fit / widest
         }
-        val lines = cells.maxOf { it.lines.size }
         val lineH = nameSal * k * 1.2f
         val tSize = timeSal * k
-        val h = (dp(8f) + lineH * lines + dp(3f) + tSize * 1.25f + dp(8f)).toInt()
+        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(3f) + tSize * 1.25f
+        val gap = dp(6f)
+        val h = (dp(8f) + rows.sumOf { rowH(it).toDouble() }.toFloat() + gap * (rows.size - 1) + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2E000000 }
         cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
-        val timeBase = h - dp(8f) - tSize * 0.25f
-        cells.forEachIndexed { i, c ->
-            val cx = padX + colW * i + colW / 2
-            val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
-            val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col; isUnderlineText = c.salah }
-            val tp = paint((if (c.salah) timeSal else timeAux) * k).apply { color = col }
-            cv.drawText(c.time, cx, timeBase, tp)
-            var y = timeBase - tSize * 1.05f - dp(3f)
-            for (line in c.lines.reversed()) {
-                cv.drawText(line, cx, y, np)
-                y -= lineH
+        var top = dp(8f)
+        for (row in rows) {
+            val rh = rowH(row)
+            val timeBase = top + rh - tSize * 0.25f
+            // Centre a shorter row under a longer one.
+            val offset = padX + (perRow - row.size) * colW / 2
+            row.forEachIndexed { i, c ->
+                val cx = offset + colW * i + colW / 2
+                val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
+                val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col; isUnderlineText = c.salah }
+                val tp = paint((if (c.salah) timeSal else timeAux) * k).apply { color = col }
+                cv.drawText(c.time, cx, timeBase, tp)
+                var y = timeBase - tSize * 1.05f - dp(3f)
+                for (line in c.lines.reversed()) {
+                    cv.drawText(line, cx, y, np)
+                    y -= lineH
+                }
             }
+            top += rh + gap
         }
         return bmp
     }
