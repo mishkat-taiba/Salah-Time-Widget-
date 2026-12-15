@@ -195,7 +195,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val pad = sidePad
         val inner = widthPx - 2 * pad
         val nameDone = text(15f, Color.WHITE, true)
-        val nameNext = text(15f, prefs.nextColor, true)
+        val nameNext = text(15f, Color.WHITE, true)
         val nameLater = text(15f, dim, true)
         val small = text(15f, grey, false)
         val h = stagesHeightPx()
