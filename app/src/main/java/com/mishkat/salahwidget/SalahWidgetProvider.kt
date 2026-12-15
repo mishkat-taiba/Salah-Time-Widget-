@@ -154,12 +154,12 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // The row of times
             val cells = s.strip.map { p ->
                 val lines = when (p.key) { "midnight" -> listOf("½ Night"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
-                val color = when {
-                    s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> prefs.iqamaColor
-                    s.iqamaFor == null && p.key == s.nextSalah.key && p.at == s.nextSalah.at -> prefs.nextColor
+                val mark = when {
+                    s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (prefs.iqamaColor and 0x00FFFFFF) or 0x8C000000.toInt()
+                    s.iqamaFor == null && p.key == s.nextSalah.key && p.at == s.nextSalah.at -> 0x47000000
                     else -> null
                 }
-                Renderer.Cell(lines, hm(p.at), p.salah, color)
+                Renderer.Cell(lines, hm(p.at), p.salah, mark)
             }
             v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade))
 

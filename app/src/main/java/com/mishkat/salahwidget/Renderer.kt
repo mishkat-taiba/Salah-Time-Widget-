@@ -43,8 +43,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         }
     }
 
-    /** One column of the row of times. */
-    data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val color: Int?)
+    /** One column of the row of times. mark: a soft plate behind it (next salah, or the iqama window), or null. */
+    data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?)
 
     /** The times. One row when they fit, else two rows (5 and 4). Type shrinks together until every column fits. */
     fun strip(widthPx: Int, cells: List<Cell>, shade: Int): Bitmap {
@@ -60,7 +60,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             textAlign = Paint.Align.CENTER
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
-        val nameSal = sp(12f); val nameAux = sp(12f)
+        val nameSal = sp(13.5f); val nameAux = sp(12f)
         val timeSal = sp(15f); val timeAux = sp(15f)
         // Names and times shrink separately, so the times stay as large as the columns allow.
         var k = 1f
@@ -75,7 +75,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         }
         val lineH = nameSal * k * 1.2f
         val tSize = timeSal * kt
-        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(6f) + tSize * 1.25f
+        val under = dp(9f) // room for the underline below the times
+        fun rowH(row: List<Cell>) = lineH * row.maxOf { it.lines.size } + dp(6f) + tSize * 1.25f + under
         val gap = dp(6f)
         val h = (dp(8f) + rows.sumOf { rowH(it).toDouble() }.toFloat() + gap * (rows.size - 1) + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
@@ -85,15 +86,27 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         var top = dp(8f)
         for (row in rows) {
             val rh = rowH(row)
-            val timeBase = top + rh - tSize * 0.25f
+            val timeBase = top + rh - tSize * 0.25f - under
             // Centre a shorter row under a longer one.
             val offset = padX + (perRow - row.size) * colW / 2
             row.forEachIndexed { i, c ->
                 val cx = offset + colW * i + colW / 2
-                val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
+                // Next salah: a darker plate behind the whole column instead of a colour.
+                if (c.mark != null) {
+                    val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.mark ?: 0 }
+                    cv.drawRoundRect(RectF(cx - colW / 2 + dp(1.5f), top - dp(5f), cx + colW / 2 - dp(1.5f), top + rh + dp(3f)), dp(10f), dp(10f), plate)
+                }
+                val col = if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
                 val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col }
-                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col; isUnderlineText = c.salah }
+                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
+                // Salah times: a short, thick underline set well below the digits.
+                if (c.salah) {
+                    val half = tp.measureText(c.time) * 0.28f
+                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = dp(2.2f); strokeCap = Paint.Cap.ROUND; setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
+                    val uy = timeBase + dp(6f)
+                    cv.drawLine(cx - half, uy, cx + half, uy, ul)
+                }
                 var y = timeBase - tSize * 1.05f - dp(6f)
                 for (line in c.lines.reversed()) {
                     cv.drawText(line, cx, y, np)

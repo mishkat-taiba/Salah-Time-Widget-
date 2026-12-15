@@ -122,7 +122,7 @@ class SettingsActivity : Activity() {
             c.addView(choice("Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it })
             c.addView(stepper("Times row shade", prefs.stripShade, 0, 100, "%", step = 5) { prefs.stripShade = it })
             c.addView(stepper("Bar shade", prefs.barShade, 0, 100, "%", step = 5) { prefs.barShade = it })
-            c.addView(colorRow("Next salah colour", prefs.nextColor) { prefs.nextColor = it })
+            c.addView(colorRow("Next point colour (stages)", prefs.nextColor) { prefs.nextColor = it })
             c.addView(colorRow("Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it })
         }
 
