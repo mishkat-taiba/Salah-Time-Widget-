@@ -119,11 +119,13 @@ object Schedule {
         val d = PrayerCalc.today(now)
         val days = (d - 1..d + 1).associateWith { PrayerCalc.dayTimes(it, prefs) }
         val nights = (d - 1..d).associateWith { PrayerCalc.nightTimes(it, prefs) }
-        val all = (days.values.flatten() + nights.values.flatten()).sortedBy { it.at }
+        // Hidden optional points drop out of the row and the bar alike.
+        fun visible(p: Point) = p.salah || prefs.shows(p.key)
+        val all = (days.values.flatten() + nights.values.flatten()).filter(::visible).sortedBy { it.at }
 
         // Before today's Fajr the night shown is the one that began yesterday evening.
         val nightBase = if (now < days.getValue(d)[0].at) d - 1 else d
-        val strip = days.getValue(d) + nights.getValue(nightBase)
+        val strip = (days.getValue(d) + nights.getValue(nightBase)).filter(::visible)
 
         val nextSalah = all.first { it.salah && it.at > now }
 
@@ -137,18 +139,19 @@ object Schedule {
         var stageNext = 0
         if (iqamaFor == null && prefs.timeline == 1) {
             val i = all.indexOf(prev)
-            // Morning: Sunrise, Duha, Dhuhr. Night: Isha, Midnight, Last third, Fajr.
-            val startKey = when (prev.key) {
-                "sunrise", "duha" -> "sunrise"
-                "isha", "midnight", "lastthird" -> "isha"
-                else -> null
-            }
-            if (startKey != null) {
-                val start = (i downTo 0).first { all[it].key == startKey }
-                val endKey = if (startKey == "sunrise") "dhuhr" else "fajr"
+            // Morning: Sunrise, Duha, Dhuhr. Night: Isha, Midnight, Last third, Fajr. Only the points shown.
+            val morning = setOf("sunrise", "duha")
+            val night = setOf("isha", "midnight", "lastthird")
+            val group = when (prev.key) { in morning -> morning; in night -> night; else -> null }
+            if (group != null) {
+                var start = i
+                while (start > 0 && all[start - 1].key in group) start--
+                val endKey = if (group === morning) "dhuhr" else "fajr"
                 val end = (start until all.size).first { all[it].key == endKey }
-                stages = all.subList(start, end + 1)
-                stageNext = stages.indexOf(next)
+                if (end - start >= 2) {
+                    stages = all.subList(start, end + 1)
+                    stageNext = stages.indexOf(next)
+                }
             }
         }
         return Snapshot(strip, nextSalah, iqamaFor, iqamaAt, prev, next, stages, stageNext)

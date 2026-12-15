@@ -85,6 +85,10 @@ class Prefs(context: Context) {
     var background: Int
         get() = p.getInt("bg", 0)
         set(v) = p.edit().putInt("bg", v).apply()
+    /** Optional points: sunrise, duha, midnight, lastthird. Shown unless turned off. */
+    fun shows(key: String): Boolean = p.getBoolean("show_$key", true)
+    fun setShows(key: String, v: Boolean) = p.edit().putBoolean("show_$key", v).apply()
+
     /** Shade behind the row of times and behind the bar, 0 to 100 % */
     var stripShade: Int
         get() = p.getInt("shade_strip", 18)

@@ -100,6 +100,17 @@ class SettingsActivity : Activity() {
             for (k in SALAH_KEYS) c.addView(stepper(SALAH_NAMES.getValue(k), prefs.iqama(k), 0, 60, " min") { prefs.setIqama(k, it) })
         }
 
+        // Which extra times to show
+        card("Show in the times row") { c ->
+            for ((k, n) in listOf("sunrise" to "Sunrise", "duha" to "Duha", "midnight" to "Midnight (½ night)", "lastthird" to "Last third of the night")) {
+                c.addView(android.widget.CheckBox(this).apply {
+                    text = n; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.shows(k)
+                    setPadding(px(6), px(8), 0, px(8))
+                    setOnCheckedChangeListener { _, on -> prefs.setShows(k, on) }
+                })
+            }
+        }
+
         // Widget look
         card("Widget") { c ->
             c.addView(choice("Timeline", listOf("Single bar", "Stages"), prefs.timeline) { prefs.timeline = it })
