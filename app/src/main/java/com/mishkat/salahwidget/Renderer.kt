@@ -59,7 +59,7 @@ class Renderer(private val density: Float, private val scale: Float) {
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
         val nameSal = sp(12.5f); val nameAux = sp(10.5f)
-        val timeSal = sp(17f); val timeAux = sp(13.5f)
+        val timeSal = sp(17f); val timeAux = sp(17f)
         // Names and times shrink separately, so the times stay as large as the columns allow.
         var k = 1f
         var kt = 1f
@@ -89,8 +89,8 @@ class Renderer(private val density: Float, private val scale: Float) {
             row.forEachIndexed { i, c ->
                 val cx = offset + colW * i + colW / 2
                 val col = c.color ?: if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
-                val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col; isUnderlineText = c.salah }
-                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col }
+                val np = paint((if (c.salah) nameSal else nameAux) * k).apply { color = col }
+                val tp = paint((if (c.salah) timeSal else timeAux) * kt).apply { color = col; isUnderlineText = c.salah }
                 cv.drawText(c.time, cx, timeBase, tp)
                 var y = timeBase - tSize * 1.05f - dp(3f)
                 for (line in c.lines.reversed()) {
