@@ -53,6 +53,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("hanafi", false)
         set(v) = p.edit().putBoolean("hanafi", v).apply()
 
+    /** Optional view: Isha's time ends at midnight. Off by default. */
+    var ishaEndsMidnight: Boolean
+        get() = p.getBoolean("isha_midnight", false)
+        set(v) = p.edit().putBoolean("isha_midnight", v).apply()
+
     var duhaMinutes: Int
         get() = p.getInt("duha", 15)
         set(v) = p.edit().putInt("duha", v.coerceIn(5, 60)).apply()

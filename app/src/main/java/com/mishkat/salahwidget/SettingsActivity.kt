@@ -91,6 +91,12 @@ class SettingsActivity : Activity() {
             c.addView(choice("Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0) { prefs.hanafiAsr = it == 1 }
                 .also { addNote(it, "Standard: Shafi'i, Maliki, Hanbali") })
             c.addView(stepper("Duha after sunrise", prefs.duhaMinutes, 5, 60, " min") { prefs.duhaMinutes = it })
+            c.addView(android.widget.CheckBox(this).apply {
+                text = "Isha ends at midnight (optional view)\nThe bar runs Isha to Midnight, then Midnight to Fajr"
+                textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.ishaEndsMidnight
+                setPadding(px(6), px(8), 0, px(8))
+                setOnCheckedChangeListener { _, on -> prefs.ishaEndsMidnight = on }
+            })
         }
 
         // Fine-tune each time

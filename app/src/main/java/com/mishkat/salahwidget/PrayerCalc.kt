@@ -132,15 +132,15 @@ object Schedule {
         val iqamaFor = all.lastOrNull { it.salah && it.at <= now && now < it.at + prefs.iqama(it.key) * 60_000L }
         val iqamaAt = iqamaFor?.let { it.at + prefs.iqama(it.key) * 60_000L } ?: 0L
 
-        val prev = all.last { it.at <= now }
-        // Between Fajr and sunrise, the time that matters is sunrise: the end of Fajr.
-        val dayPoints = days.values.flatten().sortedBy { it.at }
-        val fajrEnds = dayPoints.lastOrNull { it.key == "fajr" && it.at <= now }
-            ?.let { f -> dayPoints.firstOrNull { it.key == "sunrise" && it.at > f.at } }
-            ?.takeIf { now < it.at }
-        val next = fajrEnds ?: all.first { it.at > now }
-        val highlight = fajrEnds ?: nextSalah
-
+        // Single bar: from the last salah to the next salah. The only other stops are sunrise (the end of Fajr)
+        // and, if chosen, midnight (the end of Isha). Duha and the last third never interrupt it.
+        val full = (days.values.flatten() + nights.values.flatten()).sortedBy { it.at }
+        val anchors = full.filter { it.salah || it.key == "sunrise" || (prefs.ishaEndsMidnight && it.key == "midnight") }
+        val barFrom = anchors.last { it.at <= now }
+        val barTo = anchors.first { it.at > now }
+        // Highlight in the row: the next salah, or sunrise / midnight when that is the deadline that matters now.
+        val highlight = if (barTo.salah) nextSalah else barTo
+        val prev = all.last { it.at <= now } // for the stages view
         var stages: List<Point>? = null
         var stageNext = 0
         if (iqamaFor == null && prefs.timeline == 1) {
@@ -156,10 +156,10 @@ object Schedule {
                 val end = (start until all.size).first { all[it].key == endKey }
                 if (end - start >= 2) {
                     stages = all.subList(start, end + 1)
-                    stageNext = stages.indexOf(next).coerceAtLeast(0)
+                    stageNext = stages.indexOfFirst { it.at > now }.coerceAtLeast(1)
                 }
             }
         }
-        return Snapshot(strip, highlight, iqamaFor, iqamaAt, prev, next, stages, stageNext)
+        return Snapshot(strip, highlight, iqamaFor, iqamaAt, barFrom, barTo, stages, stageNext)
     }
 }
