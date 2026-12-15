@@ -113,7 +113,7 @@ class SettingsActivity : Activity() {
 
         card("Fasting") { c ->
             c.addView(android.widget.CheckBox(this).apply {
-                text = "Show suhoor ends and iftar begins"; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.showFasting
+                text = "Show the next suhoor or iftar time beside the bar"; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.showFasting
                 setPadding(px(6), px(8), 0, px(8))
                 setOnCheckedChangeListener { _, on -> prefs.showFasting = on }
             })

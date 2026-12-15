@@ -119,6 +119,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             }
 
             val widthPx = ((wDp - 24) * density).toInt().coerceAtLeast((180 * density).toInt())
+            val fastW = if (prefs.showFasting) ((88 + 8) * density).toInt() else 0
+            val barPx = widthPx - fastW
 
             // Tap anywhere: open settings
             val open = PendingIntent.getActivity(context, 0, Intent(context, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -137,17 +139,6 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
-
-            // Fasting: the next fast. Before today's Maghrib that is today; after it, tomorrow.
-            if (prefs.showFasting) {
-                val todayPts = PrayerCalc.dayTimes(day, prefs)
-                val fastDay = if (now < todayPts[5].at) day else day + 1
-                val pts = if (fastDay == day) todayPts else PrayerCalc.dayTimes(fastDay, prefs)
-                v.setViewVisibility(R.id.fast_row, View.VISIBLE)
-                v.setTextViewText(R.id.fast_suhoor, "Suhoor ends ${hm(pts[0].at)}")
-                v.setTextViewText(R.id.fast_iftar, "Iftar begins ${hm(pts[5].at)}")
-                for (t in intArrayOf(R.id.fast_suhoor, R.id.fast_iftar)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
-            } else v.setViewVisibility(R.id.fast_row, View.GONE)
 
             // Weather
             val w = Weather.saved(prefs)
@@ -197,7 +188,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewText(R.id.cd_label_t, "in")
                 v.setChronometer(R.id.chrono_t, elapsedBase(s.stages[s.stageNext].at), null, true)
                 v.setChronometerCountDown(R.id.chrono_t, true)
-                v.setImageViewBitmap(R.id.bar_img, r.stages(widthPx, now, s.stages, s.stageNext, prefs, h24))
+                v.setImageViewBitmap(R.id.bar_img, r.stages(barPx, now, s.stages, s.stageNext, prefs, h24))
             } else {
                 val iq = s.iqamaFor != null
                 val from = if (iq) s.iqamaFor!! else s.from
@@ -206,7 +197,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.panel_bg, "setColorFilter", if (iq) 0xFF0E3E2C.toInt() else 0xFF1E1F23.toInt())
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
-                v.setImageViewBitmap(R.id.bar_img, r.single(widthPx, now, from, to, iq, prefs, fromLabel, to.name))
+                v.setImageViewBitmap(R.id.bar_img, r.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
@@ -218,6 +209,23 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // In the iqama window the panel stays well shaded so the countdown reads.
             val shade = if (s.iqamaFor != null) maxOf(prefs.barShade, 70) else prefs.barShade
             v.setInt(R.id.panel_bg, "setImageAlpha", (shade * 255 / 100).coerceIn(0, 255))
+
+            // Next fasting time, beside the bar: iftar during the day, suhoor from Maghrib until Fajr.
+            if (prefs.showFasting) {
+                val todayPts = PrayerCalc.dayTimes(day, prefs)
+                val (label, at) = when {
+                    now < todayPts[0].at -> "Suhoor ends" to todayPts[0].at
+                    now < todayPts[5].at -> "Iftar begins" to todayPts[5].at
+                    else -> "Suhoor ends" to PrayerCalc.dayTimes(day + 1, prefs)[0].at
+                }
+                v.setViewVisibility(R.id.fast_box, View.VISIBLE)
+                v.setTextViewText(R.id.fast_label, label)
+                v.setTextViewText(R.id.fast_time, hm(at))
+                v.setTextViewTextSize(R.id.fast_label, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
+                v.setTextViewTextSize(R.id.fast_time, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
+                v.setInt(R.id.fast_bg, "setColorFilter", 0xFF1E1F23.toInt())
+                v.setInt(R.id.fast_bg, "setImageAlpha", (prefs.barShade * 255 / 100).coerceIn(0, 255))
+            } else v.setViewVisibility(R.id.fast_box, View.GONE)
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)

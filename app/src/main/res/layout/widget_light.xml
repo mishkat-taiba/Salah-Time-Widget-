@@ -93,40 +93,6 @@
         android:textColor="#EEFFFFFF"
         android:textSize="15sp" />
 
-    <!-- Fasting: suhoor ends (Fajr) and iftar begins (Maghrib) of the next fast -->
-    <LinearLayout
-        android:id="@+id/fast_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:orientation="horizontal">
-
-        <TextView
-                android:fontFamily="sans-serif-light"
-            android:id="@+id/fast_suhoor"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:maxLines="1"
-            android:shadowColor="#66000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:textColor="#EEFFFFFF"
-            android:textSize="14sp" />
-
-        <TextView
-                android:fontFamily="sans-serif-light"
-            android:id="@+id/fast_iftar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:shadowColor="#66000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:textColor="#EEFFFFFF"
-            android:textSize="14sp" />
-    </LinearLayout>
-
     <!-- All the times: drawn as one picture so every column fits -->
     <ImageView
         android:id="@+id/strip_img"
@@ -136,11 +102,17 @@
         android:adjustViewBounds="true"
         android:scaleType="fitCenter" />
 
-    <!-- The bar panel: a shape behind (adjustable shade), content on top -->
-    <FrameLayout
+    <!-- The bar panel, with the next fasting time in a box on its right -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp">
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
 
     <ImageView
         android:id="@+id/panel_bg"
@@ -250,4 +222,47 @@
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/fast_box"
+        android:layout_width="88dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp">
+
+        <ImageView
+            android:id="@+id/fast_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_panel_solid" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="6dp">
+
+            <TextView
+                android:fontFamily="sans-serif-light"
+                android:id="@+id/fast_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="#D9DADE"
+                android:textSize="13sp" />
+
+            <TextView
+                android:fontFamily="sans-serif-light"
+                android:id="@+id/fast_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:maxLines="1"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+        </LinearLayout>
+    </FrameLayout>
+    </LinearLayout>
 </LinearLayout>
