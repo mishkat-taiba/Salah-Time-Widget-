@@ -1,0 +1,109 @@
+package com.mishkat.salahwidget
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** Calculation methods: Fajr angle, and Isha as an angle or as minutes after Maghrib. */
+enum class Method(val label: String, val fajr: Double, val isha: Double, val ishaMinutes: Int) {
+    UMM_AL_QURA("Umm al-Qura (Makkah)", 18.5, 0.0, 90),
+    MWL("Muslim World League", 18.0, 17.0, 0),
+    ISNA("ISNA (North America)", 15.0, 15.0, 0),
+    EGYPT("Egyptian General Authority", 19.5, 17.5, 0),
+    KARACHI("Karachi (Univ. of Islamic Sciences)", 18.0, 18.0, 0),
+    GULF("Gulf Region", 19.5, 0.0, 90),
+    KUWAIT("Kuwait", 18.0, 17.5, 0),
+    QATAR("Qatar", 18.0, 0.0, 90),
+    DUBAI("Dubai", 18.2, 18.2, 0),
+    TURKEY("Turkey (Diyanet)", 18.0, 17.0, 0)
+}
+
+data class City(val name: String, val lat: Double, val lng: Double)
+
+val CITIES = listOf(
+    City("Madinah", 24.4672, 39.6111),
+    City("Makkah", 21.4225, 39.8262),
+    City("Jeddah", 21.5433, 39.1728),
+    City("Riyadh", 24.7136, 46.6753),
+    City("Dammam", 26.4207, 50.0888),
+    City("Dubai", 25.2048, 55.2708),
+    City("Hyderabad", 17.3850, 78.4867),
+    City("London", 51.5074, -0.1278)
+)
+
+/** The five salahs that have an adhan and an iqama. */
+val SALAH_KEYS = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+val SALAH_NAMES = mapOf("fajr" to "Fajr", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib", "isha" to "Isha")
+val DEFAULT_IQAMA = mapOf("fajr" to 25, "dhuhr" to 15, "asr" to 15, "maghrib" to 10, "isha" to 15)
+
+const val DEFAULT_NEXT_COLOR = 0xFFF6DF94.toInt()
+const val DEFAULT_IQAMA_COLOR = 0xFF7BE3B0.toInt()
+
+class Prefs(context: Context) {
+    private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
+
+    var method: Method
+        get() = runCatching { Method.valueOf(p.getString("method", Method.UMM_AL_QURA.name)!!) }.getOrDefault(Method.UMM_AL_QURA)
+        set(v) = p.edit().putString("method", v.name).apply()
+
+    var hanafiAsr: Boolean
+        get() = p.getBoolean("hanafi", false)
+        set(v) = p.edit().putBoolean("hanafi", v).apply()
+
+    var duhaMinutes: Int
+        get() = p.getInt("duha", 15)
+        set(v) = p.edit().putInt("duha", v.coerceIn(5, 60)).apply()
+
+    fun adjust(key: String): Int = p.getInt("adj_$key", 0)
+    fun setAdjust(key: String, v: Int) = p.edit().putInt("adj_$key", v.coerceIn(-30, 30)).apply()
+
+    fun iqama(key: String): Int = p.getInt("iq_$key", DEFAULT_IQAMA[key] ?: 15)
+    fun setIqama(key: String, v: Int) = p.edit().putInt("iq_$key", v.coerceIn(0, 60)).apply()
+
+    var place: String
+        get() = p.getString("place", "Madinah")!!
+        set(v) = p.edit().putString("place", v).apply()
+    var lat: Double
+        get() = p.getFloat("lat", 24.4672f).toDouble()
+        set(v) = p.edit().putFloat("lat", v.toFloat()).apply()
+    var lng: Double
+        get() = p.getFloat("lng", 39.6111f).toDouble()
+        set(v) = p.edit().putFloat("lng", v.toFloat()).apply()
+
+    /** 0 single bar, 1 stages */
+    var timeline: Int
+        get() = p.getInt("timeline", 0)
+        set(v) = p.edit().putInt("timeline", v).apply()
+    /** 0 M, 1 L, 2 XL */
+    var clockSize: Int
+        get() = p.getInt("clock", 1)
+        set(v) = p.edit().putInt("clock", v).apply()
+    /** 0 S, 1 M, 2 L */
+    var textSize: Int
+        get() = p.getInt("text", 1)
+        set(v) = p.edit().putInt("text", v).apply()
+    /** 0 clear, 1 tinted */
+    var background: Int
+        get() = p.getInt("bg", 0)
+        set(v) = p.edit().putInt("bg", v).apply()
+    var celsius: Boolean
+        get() = p.getBoolean("celsius", true)
+        set(v) = p.edit().putBoolean("celsius", v).apply()
+
+    var nextColor: Int
+        get() = p.getInt("col_next", DEFAULT_NEXT_COLOR)
+        set(v) = p.edit().putInt("col_next", v).apply()
+    var iqamaColor: Int
+        get() = p.getInt("col_iqama", DEFAULT_IQAMA_COLOR)
+        set(v) = p.edit().putInt("col_iqama", v).apply()
+
+    // Weather saved from the last fetch
+    var wxAt: Long
+        get() = p.getLong("wx_at", 0L)
+        set(v) = p.edit().putLong("wx_at", v).apply()
+    var wxJson: String
+        get() = p.getString("wx_json", "")!!
+        set(v) = p.edit().putString("wx_json", v).apply()
+
+    fun clockSp(): Float = when (clockSize) { 0 -> 56f; 2 -> 88f; else -> 72f }
+    fun textScale(): Float = when (textSize) { 0 -> 0.88f; 2 -> 1.15f; else -> 1f }
+}
