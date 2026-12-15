@@ -125,12 +125,11 @@ class SettingsActivity : Activity() {
             c.addView(row("Font", FONT_NAMES[prefs.font]) {
                 AlertDialog.Builder(this).setTitle("Font").setItems(FONT_NAMES.toTypedArray()) { _, i -> prefs.font = i; render() }.show()
             })
-            c.addView(choice("Clock size", listOf("M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it })
-            c.addView(choice("Text size", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it })
+            c.addView(choice("Clock size", listOf("S", "M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it })
+            c.addView(choice("Text size", listOf("S", "M", "L", "XL"), prefs.textSize) { prefs.textSize = it })
             c.addView(choice("Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it })
-            c.addView(stepper("Times row shade", prefs.stripShade, 0, 100, "%", step = 5) { prefs.stripShade = it })
-            c.addView(stepper("Bar shade", prefs.barShade, 0, 100, "%", step = 5) { prefs.barShade = it })
-            c.addView(colorRow("Next point colour (stages)", prefs.nextColor) { prefs.nextColor = it })
+            c.addView(slider("Times row shade", prefs.stripShade) { prefs.stripShade = it })
+            c.addView(slider("Bar shade", prefs.barShade) { prefs.barShade = it })
             c.addView(colorRow("Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it })
         }
 
@@ -222,6 +221,25 @@ class SettingsActivity : Activity() {
         r.addView(shown)
         r.addView(btn("+", step), LinearLayout.LayoutParams(px(36), px(36)))
         return r
+    }
+
+    /** 0 to 100 % in steps of 1, with the value shown beside it. */
+    private fun slider(label: String, start: Int, onSet: (Int) -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(8), 0, px(4)) }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        head.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val shown = TextView(this).apply { text = "$start%"; textSize = 15f; setTextColor(Color.WHITE) }
+        head.addView(shown)
+        box.addView(head)
+        box.addView(android.widget.SeekBar(this).apply {
+            max = 100; progress = start
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, fromUser: Boolean) { shown.text = "$v%"; onSet(v) }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+            })
+        })
+        return box
     }
 
     private fun colorRow(label: String, start: Int, onPick: (Int) -> Unit): View {

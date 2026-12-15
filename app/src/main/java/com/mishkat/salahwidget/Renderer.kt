@@ -152,6 +152,13 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         return bmp
     }
 
+    /** Largest clock size (sp) whose widest time, such as "12:59", fits in this many dp. */
+    fun clockFitSp(roomDp: Float): Float {
+        val p = Paint().apply { textSize = 100f * density; typeface = bold }
+        val wDp = p.measureText("12:59") / density
+        return 100f * roomDp / wDp * 0.97f
+    }
+
     /** Height a TextView of this size takes, font padding included. */
     fun textViewHeight(sizeSp: Float): Int {
         val p = Paint().apply { textSize = sp(sizeSp); typeface = regular }

@@ -77,14 +77,14 @@ class Prefs(context: Context) {
     var timeline: Int
         get() = p.getInt("timeline", 0)
         set(v) = p.edit().putInt("timeline", v).apply()
-    /** 0 M, 1 L, 2 XL */
+    /** Clock: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 M, 1 L, 2 XL under "clock". */
     var clockSize: Int
-        get() = p.getInt("clock", 1)
-        set(v) = p.edit().putInt("clock", v).apply()
-    /** 0 S, 1 M, 2 L */
+        get() = if (p.contains("clock2")) p.getInt("clock2", 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }
+        set(v) = p.edit().putInt("clock2", v).apply()
+    /** Text: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 S, 1 M, 2 L under "text". */
     var textSize: Int
-        get() = p.getInt("text", 1)
-        set(v) = p.edit().putInt("text", v).apply()
+        get() = if (p.contains("text2")) p.getInt("text2", 2) else p.getInt("text", 1) + 1
+        set(v) = p.edit().putInt("text2", v).apply()
     /** 0 clear, 1 tinted */
     var background: Int
         get() = p.getInt("bg", 0)
@@ -127,6 +127,6 @@ class Prefs(context: Context) {
         get() = p.getString("wx_json", "")!!
         set(v) = p.edit().putString("wx_json", v).apply()
 
-    fun clockSp(): Float = when (clockSize) { 0 -> 52f; 2 -> 76f; else -> 64f }
-    fun textScale(): Float = when (textSize) { 0 -> 0.88f; 2 -> 1.15f; else -> 1f }
+    fun clockSp(): Float = when (clockSize) { 0 -> 64f; 2 -> 88f; 3 -> 100f; else -> 76f }
+    fun textScale(): Float = when (textSize) { 0 -> 0.78f; 1 -> 0.88f; 3 -> 1.15f; else -> 1f }
 }
