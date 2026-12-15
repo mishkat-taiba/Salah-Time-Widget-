@@ -58,8 +58,8 @@ class Renderer(private val density: Float, private val scale: Float) {
             textAlign = Paint.Align.CENTER
             setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
         }
-        val nameSal = sp(12.5f); val nameAux = sp(10.5f)
-        val timeSal = sp(17f); val timeAux = sp(17f)
+        val nameSal = sp(12f); val nameAux = sp(12f)
+        val timeSal = sp(16f); val timeAux = sp(16f)
         // Names and times shrink separately, so the times stay as large as the columns allow.
         var k = 1f
         var kt = 1f
@@ -106,7 +106,7 @@ class Renderer(private val density: Float, private val scale: Float) {
     /** Single bar: the two names and the bar. Times and countdown are views under it. */
     fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
         val pad = dp(16f)
-        val name = text(17f, Color.WHITE, true)
+        val name = text(15f, Color.WHITE, true)
         val h = (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

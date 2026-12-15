@@ -104,6 +104,6 @@ class Prefs(context: Context) {
         get() = p.getString("wx_json", "")!!
         set(v) = p.edit().putString("wx_json", v).apply()
 
-    fun clockSp(): Float = when (clockSize) { 0 -> 56f; 2 -> 88f; else -> 72f }
+    fun clockSp(): Float = when (clockSize) { 0 -> 52f; 2 -> 76f; else -> 64f }
     fun textScale(): Float = when (textSize) { 0 -> 0.88f; 2 -> 1.15f; else -> 1f }
 }

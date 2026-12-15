@@ -122,7 +122,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
 
             // Clock: smaller when the widget is short
-            val clockRoom = (wDp - 24 - 150 * fit) / 3.2f // "10:33" is about 3.2 x its size wide; leave room for the weather
+            val clockRoom = (wDp - 24 - 130 * fit) / 3.2f // "10:33" is about 3.2 x its size wide; leave room for the weather
             val clockSp = minOf(prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f), clockRoom)
             v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
 
@@ -132,7 +132,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val hj = runCatching { PrayerCalc.hijri(day) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
-            v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
+            v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
 
             // Weather
             val w = Weather.saved(prefs)
@@ -147,8 +147,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewText(R.id.wx_cond, "Weather loading")
             }
             v.setTextViewText(R.id.wx_place, prefs.place)
-            v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 30f * scale)
-            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 13.5f * scale)
+            v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
+            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
 
             // The row of times
             val cells = s.strip.map { p ->
@@ -190,9 +190,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
-            for (t in intArrayOf(R.id.foot_from, R.id.foot_to)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
-            for (t in intArrayOf(R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
-            v.setTextViewTextSize(R.id.chrono_b, TypedValue.COMPLEX_UNIT_SP, 16f * scale)
+            // One size for everything in the bar panel
+            for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
+                v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, 15f * scale)
             return v
         }
     }
