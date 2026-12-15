@@ -253,7 +253,7 @@
                 android:textColor="#D9DADE"
                 android:textSize="13sp" />
 
-            <TextView
+            <Chronometer
                 android:fontFamily="sans-serif-light"
                 android:id="@+id/fast_time"
                 android:layout_width="wrap_content"

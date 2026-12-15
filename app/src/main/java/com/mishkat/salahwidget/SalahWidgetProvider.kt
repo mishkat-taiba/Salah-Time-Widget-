@@ -224,9 +224,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 }
                 v.setViewVisibility(R.id.fast_box, View.VISIBLE)
                 v.setTextViewText(R.id.fast_label, label)
-                // Time left as hh:mm, rounded up to the minute; refreshed every minute.
-                val mins = ((at - now + 59_999L) / 60_000L).coerceAtLeast(0L)
-                v.setTextViewText(R.id.fast_time, "%02d:%02d".format(mins / 60, mins % 60))
+                // Live countdown, the same format as the bar's.
+                v.setChronometer(R.id.fast_time, SystemClock.elapsedRealtime() + (at - now), null, true)
+                v.setChronometerCountDown(R.id.fast_time, true)
                 v.setTextViewTextSize(R.id.fast_label, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
                 v.setTextViewTextSize(R.id.fast_time, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
                 v.setInt(R.id.fast_bg, "setColorFilter", 0xFF1E1F23.toInt())

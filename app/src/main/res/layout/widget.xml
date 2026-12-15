@@ -240,7 +240,7 @@
                 android:textColor="#D9DADE"
                 android:textSize="13sp" />
 
-            <TextView
+            <Chronometer
                 android:id="@+id/fast_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
