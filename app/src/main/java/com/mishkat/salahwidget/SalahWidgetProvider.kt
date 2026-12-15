@@ -111,7 +111,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val h24 = DateFormat.is24HourFormat(context)
             val zone = ZoneId.systemDefault()
             val density = context.resources.displayMetrics.density
-            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font])
+            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale)
             fun hm(ms: Long): String {
                 val z = Instant.ofEpochMilli(ms).atZone(zone)
                 val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }

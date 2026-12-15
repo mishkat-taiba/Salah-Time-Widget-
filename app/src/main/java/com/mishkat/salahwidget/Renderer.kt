@@ -9,11 +9,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 
 /** Draws the parts that views cannot lay out well: the row of times, the bars, the weather icon. */
-class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif") {
+class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif", private val fontScale: Float = 1f) {
     private val regular: Typeface = Typeface.create(family, Typeface.NORMAL)
     private val bold: Typeface = Typeface.create(family, Typeface.BOLD)
     private fun dp(v: Float) = v * density
-    private fun sp(v: Float) = v * density * scale
+    // Same as Android's "sp": follows the phone's font-size setting, so drawn text matches live text.
+    private fun sp(v: Float) = v * density * fontScale * scale
 
     private val trackColor = Color.rgb(85, 86, 92)
     private val grey = Color.rgb(217, 218, 222)
@@ -176,7 +177,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     /** Largest clock size (sp) whose widest time, such as "12:59", fits in this many dp. */
     fun clockFitSp(roomDp: Float): Float {
-        val p = Paint().apply { textSize = 100f * density; typeface = bold }
+        val p = Paint().apply { textSize = 100f * density * fontScale; typeface = bold }
         val wDp = p.measureText("12:59") / density
         return 100f * roomDp / wDp * 0.97f
     }
