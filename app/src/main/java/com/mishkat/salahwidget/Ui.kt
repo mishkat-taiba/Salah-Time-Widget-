@@ -340,17 +340,18 @@ class Ui(val a: Activity) {
      * allowed(i): whether chip i may be turned on now (a limit reached greys the rest).
      */
     fun chipsRow(card: LinearLayout, title: String, names: List<String>, on: List<Boolean>, allowed: (Int) -> Boolean, onToggle: (Int, Boolean) -> Unit): View {
+        val CHIP = 13.5f
         val box = vertical().apply { setPadding(0, px(12), 0, px(12)) }
         box.addView(text(title, Tok.BODY, p.text, lines = 2), lp())
         var line = horizontal(); var used = 0f
         val room = rowRoom.toFloat()
         box.addView(line, lp().apply { topMargin = px(10) })
         names.forEachIndexed { i, n ->
-            val w = measure(n, Tok.LABEL) + px(24)
+            val w = measure(n, CHIP) + px(18)
             if (used > 0 && used + w > room) { line = horizontal(); used = 0f; box.addView(line, lp().apply { topMargin = px(8) }) }
             val canTurnOn = on[i] || allowed(i)
-            val chip = text(n, Tok.LABEL, if (on[i]) p.text else p.muted).apply {
-                gravity = Gravity.CENTER; setPadding(px(12), 0, px(12), 0); minHeight = px(Tok.STEP)
+            val chip = text(n, CHIP, if (on[i]) p.text else p.muted).apply {
+                gravity = Gravity.CENTER; setPadding(px(9), 0, px(9), 0); minHeight = px(Tok.STEP)
                 background = GradientDrawable().apply { cornerRadius = px(17).toFloat(); if (on[i]) { setColor(p.plate); setStroke(px(1), p.accent) } else setStroke(px(1), p.line) }
                 alpha = if (canTurnOn) 1f else 0.4f
                 contentDescription = n + if (on[i]) ", on" else ", off"
