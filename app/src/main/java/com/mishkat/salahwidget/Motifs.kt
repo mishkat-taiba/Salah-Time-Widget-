@@ -209,8 +209,8 @@ object Motifs {
         val p = stroke(0.9f * u)
         var r = step
         while (r < big * 1.3f) {
-            val a = 0.26f * max(0f, 1 - r / (big * (if (small) 1f else 0.75f)))
-            if (a > 0.01f) { p.color = argb(Tone.mix(0xFF000000.toInt(), 0xFFD4AF5A.toInt(), 0.6f), a * fa); c.drawCircle(cx, cy, r, p) }
+            val a = 0.42f * max(0f, 1 - r / (big * (if (small) 1.1f else 0.95f)))
+            if (a > 0.01f) { p.color = argb(Tone.mix(0xFF000000.toInt(), 0xFFD4AF5A.toInt(), 0.75f), a * fa); c.drawCircle(cx, cy, r, p) }
             r += step
         }
     }
@@ -220,7 +220,7 @@ object Motifs {
         val bmp = android.graphics.Bitmap.createBitmap(wPx.coerceAtLeast(1), hPx.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp); val w = wPx.toFloat(); val h = hPx.toFloat()
         fun grad(stops: FloatArray, alphas: FloatArray) = LinearGradient(0f, 0f, w, 0f, alphas.map { argb(GOLD, it * fa) }.toIntArray(), stops, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, fill().apply { shader = grad(floatArrayOf(0f, 0.2f, 0.8f, 1f), floatArrayOf(0f, 0.22f, 0.22f, 0f)) })
+        c.drawRect(0f, 0f, w, h, fill().apply { shader = grad(floatArrayOf(0f, 0.2f, 0.8f, 1f), floatArrayOf(0f, 0.3f, 0.3f, 0f)) })
         val line = stroke(0.8f * u).apply { shader = grad(floatArrayOf(0f, 0.15f, 0.85f, 1f), floatArrayOf(0f, 0.85f, 0.85f, 0f)); strokeCap = Paint.Cap.BUTT }
         c.drawLine(0f, 0.4f * u, w, 0.4f * u, line); c.drawLine(0f, h - 0.4f * u, w, h - 0.4f * u, line)
         return bmp
