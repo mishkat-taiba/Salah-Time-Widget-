@@ -207,9 +207,10 @@ class MainActivity : Activity(), SensorEventListener {
         // only if they still do not fit (very large text) does the table scroll sideways.
         val cardPad = 6
         // Each column as wide as its own heading or its widest time, plus a gap
-        val sample = PrayerCalc.allOfDay(month.atDay(1).toEpochDay(), prefs).associateBy { it.key }
+        // Times are measured across the whole month, so a column never cuts a time that gains a digit (9:59 to 10:00)
+        val samples = (1..month.lengthOfMonth()).map { PrayerCalc.allOfDay(month.atDay(it).toEpochDay(), prefs).associateBy { p -> p.key } }
         val widths = keys.map { k ->
-            val t = sample[k]?.let { Fmt.time(this, it.at) } ?: "12:33"
+            val t = samples.mapNotNull { it[k]?.let { p -> Fmt.time(this, p.at) } }.maxByOrNull { it.length } ?: "12:33"
             maxOf(ui.colDp(listOf(names.getValue(k)), Tok.CAPTION, gap = 8), ui.colDp(listOf(t.replace(Regex("\\d"), "0")), Tok.LABEL, gap = 8))
         }
         val first = ui.colDp(listOf("30 We"), Tok.LABEL, gap = 6)
