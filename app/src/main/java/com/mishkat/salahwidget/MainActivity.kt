@@ -501,7 +501,11 @@ class MainActivity : Activity(), SensorEventListener {
         val col = ui.scrollPage(content)
         ui.header(col, o.title, { sub = subBack; subBack = null; render() })
         // Arabic name, a little larger for reading
-        col.addView(ui.text(o.arabic, 22f, ui.p.accent).apply { setPadding(0, 0, 0, ui.px(2)) }, ui.lp())
+        col.addView(ui.text(o.arabic, 22f, ui.p.accent).apply {
+            setPadding(ui.px(4), 0, 0, ui.px(2))
+            // left-aligned like the rest of the page
+            textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }, ui.lp())
         ui.subtitle(col, o.whenText)
         fun block(title: String, body: String) {
             ui.section(col, title)

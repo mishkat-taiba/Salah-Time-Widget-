@@ -103,8 +103,8 @@ class Ui(val a: Activity) {
 
     /** Dense pages (a widget's settings, meant to fit on one screen): rows of 46 instead of 52. */
     var compact = false
-    private val rowMin get() = if (compact) 46 else Tok.ROW
-    private val rowPad get() = if (compact) 6 else 8
+    private val rowMin get() = if (compact) 44 else Tok.ROW
+    private val rowPad get() = if (compact) 5 else 8
 
     fun applyWindow() {
         a.window.statusBarColor = p.bg
@@ -346,7 +346,7 @@ class Ui(val a: Activity) {
      */
     fun chipsRow(card: LinearLayout, title: String, names: List<String>, on: List<Boolean>, allowed: (Int) -> Boolean, onToggle: (Int, Boolean) -> Unit): View {
         val CHIP = 13.5f
-        val box = vertical().apply { setPadding(0, px(10), 0, px(10)) }
+        val box = vertical().apply { setPadding(0, px(8), 0, px(8)) }
         box.addView(text(title, Tok.BODY, p.text, lines = 2), lp())
         var line = horizontal(); var used = 0f
         val room = rowRoom.toFloat()

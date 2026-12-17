@@ -11,8 +11,8 @@ android {
         applicationId = "com.mishkat.salahwidget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 65
-        versionName = "9.0"
+        versionCode = 66
+        versionName = "9.1"
     }
 
     // One fixed key, so each new build installs over the last one.
