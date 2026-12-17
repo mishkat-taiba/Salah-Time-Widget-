@@ -13,4 +13,8 @@
     <string name="desc_ring">A ring that fills until the next prayer</string>
     <string name="desc_hijri">Today\'s Hijri date</string>
     <string name="desc_month">The Hijri month, with Gregorian dates</string>
+    <string name="sc_prepare">Next prayer</string>
+    <string name="sc_prepare_long">Prepare for the next prayer</string>
+    <string name="sc_qibla">Qibla</string>
+    <string name="sc_calendar">Calendar</string>
 </resources>

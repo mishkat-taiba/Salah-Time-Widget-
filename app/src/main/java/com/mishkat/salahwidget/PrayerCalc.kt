@@ -28,6 +28,13 @@ object PrayerCalc {
     /** Hijri date (Umm al-Qura) with the user's Hijri adjustment: day, month (0-based), year. */
     fun hijri(epochDay: Long, prefs: Prefs): Triple<Int, Int, Int> = hijri(epochDay + prefs.hijriAdjust)
 
+    /** The Hijri date now: from Maghrib it is already the next day's date, if set so. */
+    fun hijriNow(now: Long, prefs: Prefs): Triple<Int, Int, Int> {
+        val d = today(now)
+        val after = prefs.hijriAtMaghrib && now >= dayTimes(d, prefs)[5].at
+        return hijri(if (after) d + 1 else d, prefs)
+    }
+
     /** Hijri date (Umm al-Qura) of a calendar day, unadjusted: day, month (0-based), year. */
     fun hijri(epochDay: Long): Triple<Int, Int, Int> {
         val cal = IslamicCalendar()
@@ -231,18 +238,15 @@ object Schedule {
         var stages: List<Point>? = null
         var stageNext = 0
         if (iqamaFor == null && prefs.timeline == 1) {
-            val i = all.indexOf(prev)
-            // Morning: Sunrise, Duha, Dhuhr. Night: Isha, Midnight, Last third, Fajr. Only the points shown.
-            val morning = setOf("sunrise", "duha")
-            val night = setOf("isha", "midnight", "lastthird")
-            val group = when (prev.key) { in morning -> morning; in night -> night; else -> null }
-            if (group != null) {
-                var start = i
-                while (start > 0 && all[start - 1].key in group) start--
-                val endKey = if (group === morning) "dhuhr" else "fajr"
-                val end = (start until all.size).first { all[it].key == endKey }
-                if (end - start >= 2) {
-                    stages = all.subList(start, end + 1)
+            // Between the last prayer and the next, every point in between splits the bar: sunrise and Duha
+            // after Fajr, Shafaq after Maghrib (if Maghrib runs to its end), midnight and the last third after Isha.
+            fun between(p: Point) = p.key == "sunrise" || p.key in extras || (p.key == "maghribend" && prefs.afterMaghrib == 0)
+            val start = full.lastOrNull { it.salah && it.at <= now }
+            val end = full.firstOrNull { it.salah && it.at > now }
+            if (start != null && end != null) {
+                val inside = full.filter { it.at > start.at && it.at < end.at && between(it) }.distinctBy { it.key }
+                if (inside.isNotEmpty()) {
+                    stages = listOf(start) + inside + end
                     stageNext = stages.indexOfFirst { it.at > now }.coerceAtLeast(1)
                 }
             }

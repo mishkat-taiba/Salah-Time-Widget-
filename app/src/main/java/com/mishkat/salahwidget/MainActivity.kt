@@ -192,8 +192,8 @@ class MainActivity : Activity(), SensorEventListener {
         head.addView(gear())
         col.addView(head, ui.lp())
 
-        // Date: English on the left, the Hijri date in Arabic on the right
-        val h = PrayerCalc.hijri(day, prefs)
+        // Date: English on the left, the Hijri date in Arabic on the right. Today's Hijri date turns at Maghrib.
+        val h = if (day == PrayerCalc.today(System.currentTimeMillis())) PrayerCalc.hijriNow(System.currentTimeMillis(), prefs) else PrayerCalc.hijri(day, prefs)
         val dateRow = ui.horizontal().apply { gravity = Gravity.BOTTOM; setPadding(0, ui.px(2), 0, ui.px(6)) }
         val left = ui.vertical()
         left.addView(ui.text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place, Tok.LABEL, ui.p.muted, lines = 2), ui.lp())

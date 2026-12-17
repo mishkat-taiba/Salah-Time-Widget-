@@ -64,7 +64,11 @@ val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seam
 
 /** The extra (non-salah) times, in the order they appear in the day. */
 val EXTRA_KEYS = listOf("sunrise", "duha", "maghribend", "midnight", "lastthird")
-const val MAX_EXTRAS = 2
+/** Every extra time may be shown; short names are used when the row is tight. */
+const val MAX_EXTRAS = 5
+
+/** Adhan recordings. Only the first works for now; the rest are placeholders until recordings are added. */
+val ADHAN_VOICES = listOf("Phone alarm sound", "Makkah", "Madinah", "Mishary Rashid Alafasy", "Abdul Basit Abdus Samad", "Ali Ahmed Mulla")
 
 class Prefs(context: Context, private val widgetId: Int = 0) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
@@ -408,6 +412,23 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var qaKind: Int
         get() = p.getInt(rk("qa_kind"), 0)
         set(v) = p.edit().putInt(wk("qa_kind"), v).apply()
+
+    /** The Hijri date turns over at Maghrib, as the Islamic day begins at sunset. */
+    var hijriAtMaghrib: Boolean
+        get() = p.getBoolean("hijri_maghrib", true)
+        set(v) = p.edit().putBoolean("hijri_maghrib", v).apply()
+
+    /** Per salah: minutes before the adhan for a reminder; 0 is off. */
+    fun beforeAdhan(key: String): Int = p.getInt("n_before_$key", 0)
+    fun setBeforeAdhan(key: String, v: Int) = p.edit().putInt("n_before_$key", v.coerceIn(0, 60)).apply()
+    /** The adhan recording: 0 the phone's alarm sound (until recordings are added). */
+    var adhanVoice: Int
+        get() = p.getInt("adhan_voice", 0)
+        set(v) = p.edit().putInt("adhan_voice", v).apply()
+    /** The dua after the adhan, in the adhan notification. */
+    var adhanDua: Boolean
+        get() = p.getBoolean("adhan_dua", true)
+        set(v) = p.edit().putBoolean("adhan_dua", v).apply()
 
     companion object Looks {
         const val LOOK_CUSTOM = 3

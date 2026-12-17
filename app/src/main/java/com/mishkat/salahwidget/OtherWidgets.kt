@@ -104,7 +104,7 @@ object OtherWidgets {
     fun hijri(context: Context, id: Int, prefs: Prefs): RemoteViews {
         val b = base(context, AppWidgetManager.getInstance(context), id, prefs, R.layout.widget_hijri, 72, 90)
         val v = b.v
-        val h = PrayerCalc.hijri(PrayerCalc.today(System.currentTimeMillis()), prefs)
+        val h = PrayerCalc.hijriNow(System.currentTimeMillis(), prefs)
         if (prefs.hijriArabic) {
             v.setTextViewText(R.id.h_month, Arabic.MONTHS[h.second])
             v.setTextViewText(R.id.h_day, Arabic.digits(h.first))

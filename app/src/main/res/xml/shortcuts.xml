@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: straight to these pages -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="prepare" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_prepare" android:shortcutLongLabel="@string/sc_prepare_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mishkat.salahwidget"
+            android:targetClass="com.mishkat.salahwidget.MainActivity">
+            <extra android:name="tab" android:value="prepare" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="qibla" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_qibla">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mishkat.salahwidget"
+            android:targetClass="com.mishkat.salahwidget.MainActivity">
+            <extra android:name="tab" android:value="qibla" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="calendar" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_calendar">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mishkat.salahwidget"
+            android:targetClass="com.mishkat.salahwidget.MainActivity">
+            <extra android:name="tab" android:value="calendar" />
+        </intent>
+    </shortcut>
+</shortcuts>

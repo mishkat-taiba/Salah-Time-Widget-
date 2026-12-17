@@ -64,6 +64,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         // Type scale: the clock, the temperature, then just two sizes for everything else.
         const val BODY = 15f   // the bar, and the times in the row
         const val SMALL = 13f  // date, fasting, weather lines, names in the row
+        /** Names for a tight row of times. */
+        val SHORT_NAMES = mapOf("fajr" to "FJR", "sunrise" to "SUN", "duha" to "DHA", "dhuhr" to "DHR", "asr" to "ASR",
+            "maghrib" to "MGB", "maghribend" to "SHF", "isha" to "ISH", "midnight" to "MID", "lastthird" to "L\u2153")
 
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, SalahWidgetProvider::class.java).setAction(ACTION_TICK)
@@ -268,7 +271,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // Dates
             val day = today
             val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
-            val hj = runCatching { PrayerCalc.hijri(day, prefs) }.getOrNull()
+            val hj = runCatching { PrayerCalc.hijriNow(now, prefs) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
@@ -337,7 +340,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                     }
                     else -> null
                 }
-                Renderer.Cell(lines, hm(p.at), p.salah, mark)
+                Renderer.Cell(lines, hm(p.at), p.salah, mark, SHORT_NAMES[p.key] ?: lines.first())
             }
             // A section with a visible box keeps its text 12 dp inside the box; a clear one puts its text on the margin.
             val shadeNow = if (s.iqamaFor != null) maxOf(barShadeEff, 70) else barShadeEff

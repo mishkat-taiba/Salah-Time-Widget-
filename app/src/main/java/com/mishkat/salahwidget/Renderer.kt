@@ -114,7 +114,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     }
 
     /** One column of the row of times. mark: a soft plate behind it (next salah, or the iqama window), or null. */
-    data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?)
+    data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?, val short: String = lines.first())
 
     /**
      * Inner side margin of a section: 12 dp when it has a visible box (its text sits inside the box),
@@ -156,15 +156,26 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val inner = widthPx - 2 * sidePad
         val minGap = dp(4f)
         fun total(row: List<Cell>, k: Float) = row.sumOf { colWidth(it, k, k, k).toDouble() }.toFloat() + minGap * (row.size - 1)
+        // 1: full names, shrinking to 90%. 2: short names (FJR, DHR...), again to 90%. 3: drop the last extra, retry.
         var row = cells
-        var k = 1f
-        while (total(row, k) > inner) {
-            if (k > 0.9f) { k = maxOf(0.9f, k * 0.98f); continue }
+        while (true) {
+            var k = 1f
+            while (k > 0.9f && total(row, k) > inner) k = maxOf(0.9f, k * 0.98f)
+            if (total(row, k) <= inner) return result(row, k)
+            val short = row.map { it.copy(lines = listOf(it.short)) }
+            k = 1f
+            while (k > 0.9f && total(short, k) > inner) k = maxOf(0.9f, k * 0.98f)
+            if (total(short, k) <= inner) return result(short, k)
             val drop = row.indexOfLast { !it.salah }
-            if (drop >= 0) { row = row.toMutableList().also { it.removeAt(drop) }; k = 1f; continue }
-            k *= 0.98f
-            if (k < 0.5f) break
+            if (drop < 0) {
+                while (k > 0.5f && total(short, k) > inner) k *= 0.98f
+                return result(short, k)
+            }
+            row = row.toMutableList().also { it.removeAt(drop) }
         }
+    }
+
+    private fun result(row: List<Cell>, k: Float): StripLayout {
         val natural = padV + nameSal * k * cap + nameToTime + timeSz * k * cap + timeToLine + lineW / 2 + padV
         return StripLayout(listOf(row), k, k, k, natural)
     }

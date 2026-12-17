@@ -28,6 +28,8 @@ object Alerts {
     private const val CH_QUIET = "quiet"
     const val ACTION = "com.mishkat.salahwidget.ALERT"
     const val ACTION_ONCE = "com.mishkat.salahwidget.ONCE"
+    /** The supplication after the adhan (Sahih al-Bukhari 614). */
+    private const val DUA = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ"
 
 
     /** Everything due from now through the next day and a half. */
@@ -42,7 +44,11 @@ object Alerts {
             for (p in day.filter { it.salah }) {
                 val iq = p.at + prefs.iqama(p.key) * 60_000L
                 if (prefs.notifyOn && prefs.alertMode(p.key) < 2)
-                    out += Alert(p.at, "adhan", p.key, p.name, "${hm(p.at)} · iqama ${hm(iq)}\nSunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}")
+                    out += Alert(p.at, "adhan", p.key, p.name, "${hm(p.at)} · iqama ${hm(iq)}\nSunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}" +
+                        if (prefs.adhanDua) "\n\n$DUA" else "")
+                val before = prefs.beforeAdhan(p.key)
+                if (prefs.notifyOn && before > 0)
+                    out += Alert(p.at - before * 60_000L, "before", p.key, "${p.name} in $before min", "${p.name} at ${hm(p.at)}")
                 if (prefs.notifyOn && prefs.iqamaReminder > 0 && prefs.iqama(p.key) > prefs.iqamaReminder)
                     out += Alert(iq - prefs.iqamaReminder * 60_000L, "remind", p.key, "Iqama in ${prefs.iqamaReminder} min", "${p.name} iqama at ${hm(iq)}")
                 if (prefs.silentAtIqama) {
@@ -127,7 +133,7 @@ object Alerts {
             a.kind == "adhan" || a.kind == "tahajjud" -> CH_TONE
             else -> CH_QUIET
         }
-        val tab = if (a.kind == "adhan" || a.kind == "remind") "prepare" else "prayers"
+        val tab = if (a.kind == "adhan" || a.kind == "remind" || a.kind == "before") "prepare" else "prayers"
         val open = PendingIntent.getActivity(context, 41, Intent(context, MainActivity::class.java).putExtra("tab", tab)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(context, channel)

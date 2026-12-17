@@ -81,9 +81,12 @@ open class SettingsActivity : Activity() {
             "appearance" -> appearance(col)
             "about" -> about(col)
             "notify" -> notifications(col)
+            "voice" -> voice(col)
+            "each" -> each(col)
+            "upcoming" -> upcomingList(col)
             "silent" -> silent(col)
             "backup" -> backup(col)
-            else -> home(col)
+            else -> if (stack.last().startsWith("each:")) eachPrayer(col, stack.last().substringAfter(':')) else home(col)
         }
     }
 
@@ -304,9 +307,8 @@ open class SettingsActivity : Activity() {
             if (showsTimes) {
                 val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Shafaq", "midnight" to "Midnight", "lastthird" to "Last \u2153")
                 val keys = EXTRA_KEYS.filter { it != "maghribend" || prefs.ishaFixed }
-                val chosen = keys.count { prefs.shows(it) }
-                ui.chipsRow(c3, "Extra times in the row (up to $MAX_EXTRAS)", keys.map { names.getValue(it) }, keys.map { prefs.shows(it) },
-                    allowed = { chosen < MAX_EXTRAS }) { i, v -> prefs.setShows(keys[i], v); render() }
+                ui.chipsRow(c3, "Extra times in the row", keys.map { names.getValue(it) }, keys.map { prefs.shows(it) },
+                    allowed = { true }) { i, v -> prefs.setShows(keys[i], v); render() }
             }
         }
     }
@@ -374,6 +376,7 @@ open class SettingsActivity : Activity() {
         val c = ui.card(col)
         ui.stepRow(c, "Hijri adjustment", prefs.hijriAdjust, -2, 2, " d", "Applies to the widget, calendar, timetable and Ramadan", signed = true) { prefs.hijriAdjust = it }
         ui.segRow(c, "Main date", listOf("Hijri", "Gregorian"), if (prefs.calendarHijriFirst) 0 else 1, "Also switchable with \u21C5 on the calendar") { prefs.calendarHijriFirst = it == 0 }
+        ui.switchRow(c, "New Hijri day at Maghrib", prefs.hijriAtMaghrib, "The Islamic day begins at sunset, so the date on Today and the widgets moves on at Maghrib") { prefs.hijriAtMaghrib = it }
     }
 
     private fun weather(col: LinearLayout) {
@@ -419,8 +422,11 @@ open class SettingsActivity : Activity() {
         if (!prefs.notifyOn) { ui.caption(col, "Off. Nothing will sound or appear."); return }
         ui.section(col, "At each adhan")
         val a = ui.card(col)
-        for (k in SALAH_KEYS) ui.segRow(a, SALAH_NAMES.getValue(k), listOf("Adhan", "Tone", "Off"), prefs.alertMode(k)) { prefs.setAlertMode(k, it) }
-        ui.caption(col, "Adhan uses your phone's alarm sound for now, until a recorded adhan is added.")
+        // One choice for all five. Different choices per prayer live under "Each prayer" below.
+        val modes = SALAH_KEYS.map { prefs.alertMode(it) }.distinct()
+        ui.segRow(a, "Sound", listOf("Adhan", "Tone", "Off"), if (modes.size == 1) modes[0] else -1,
+            if (modes.size == 1) null else "Set differently for some prayers") { m -> SALAH_KEYS.forEach { prefs.setAlertMode(it, m) }; render() }
+        ui.navRow(a, "Adhan voice", ADHAN_VOICES[prefs.adhanVoice.coerceIn(0, ADHAN_VOICES.size - 1)]) { open("voice") }
         ui.section(col, "Reminders")
         val r = ui.card(col)
         ui.stepRow(r, "Before iqama", prefs.iqamaReminder, 0, 30, " min", step = 5, zero = "Off") { prefs.iqamaReminder = it }
@@ -430,10 +436,58 @@ open class SettingsActivity : Activity() {
         val n = ui.card(col)
         ui.switchRow(n, "Tahajjud", prefs.tahajjud, "At the start of the last third of the night") { prefs.tahajjud = it; render() }
         if (prefs.tahajjud) ui.stepRow(n, "Later by", prefs.tahajjudOffset, 0, 120, " min", step = 10, zero = "On time") { prefs.tahajjudOffset = it }
-        val sys = ui.card(col, Tok.GAP)
-        ui.navRow(sys, "Sounds and channels", caption = "Change each sound in the phone's own settings") {
+        val more = ui.card(col, Tok.GAP)
+        ui.navRow(more, "Coming up", caption = "Every notification due in the next day") { open("upcoming") }
+        ui.navRow(more, "Each prayer", caption = "A different sound or a reminder before the adhan, prayer by prayer") { open("each") }
+        ui.navRow(more, "Sounds and channels", caption = "Change each sound in the phone's own settings") {
             Alerts.channels(this)
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+    }
+
+    /** The adhan recording. Recordings are not in the app yet: the phone's alarm sound stands in. */
+    private fun voice(col: LinearLayout) {
+        ui.header(col, "Adhan voice", backAction())
+        val c = ui.card(col)
+        ADHAN_VOICES.forEachIndexed { i, name ->
+            val ready = i == 0
+            val row = ui.choiceRow(c, name, prefs.adhanVoice == i, if (ready) null else "Coming soon") { if (ready) { prefs.adhanVoice = i; render() } }
+            if (!ready) row.alpha = 0.5f
+        }
+        val d = ui.card(col, Tok.GAP)
+        ui.switchRow(d, "Dua after the adhan", prefs.adhanDua, "Shown in the adhan notification") { prefs.adhanDua = it }
+        ui.caption(col, "Recorded adhans will be added here, each downloaded only when chosen.")
+    }
+
+    /** Per prayer, for the few who want it: sound, a reminder before the adhan. */
+    private fun each(col: LinearLayout) {
+        ui.header(col, "Each prayer", backAction())
+        val c = ui.card(col)
+        for (k in SALAH_KEYS) {
+            val mode = listOf("Adhan", "Tone", "Off")[prefs.alertMode(k).coerceIn(0, 2)]
+            val before = prefs.beforeAdhan(k)
+            ui.navRow(c, SALAH_NAMES.getValue(k), mode + if (before > 0) " · $before min before" else "") { open("each:$k") }
+        }
+    }
+
+    private fun eachPrayer(col: LinearLayout, k: String) {
+        ui.header(col, SALAH_NAMES.getValue(k), backAction())
+        val c = ui.card(col)
+        ui.segRow(c, "At the adhan", listOf("Adhan", "Tone", "Off"), prefs.alertMode(k)) { prefs.setAlertMode(k, it) }
+        ui.stepRow(c, "Reminder before", prefs.beforeAdhan(k), 0, 60, " min", step = 5, zero = "Off") { prefs.setBeforeAdhan(k, it) }
+        ui.caption(col, "Iqama times are under Settings, Iqama. Small changes to the time itself are under Prayer times.")
+    }
+
+    /** What will sound or appear, and when. */
+    private fun upcomingList(col: LinearLayout) {
+        ui.header(col, "Coming up", backAction())
+        val now = System.currentTimeMillis()
+        val list = Alerts.upcoming(this, now).filter { it.at > now && it.at < now + 30 * 3_600_000L && it.title.isNotEmpty() }
+        if (list.isEmpty()) { ui.caption(col, "Nothing in the next day."); return }
+        val c = ui.card(col)
+        for (a in list) {
+            val kind = when (a.kind) { "adhan" -> listOf("Adhan", "Tone", "")[prefs.alertMode(a.key).coerceIn(0, 2)]; else -> "Reminder" }
+            ui.tableRow(c, listOf(Fmt.time(this, a.at), a.title, kind), 0, Tok.BODY)
         }
     }
 
