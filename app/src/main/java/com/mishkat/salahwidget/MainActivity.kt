@@ -124,7 +124,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
         stopCompass()
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ui.p.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = ui.sky() }
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)

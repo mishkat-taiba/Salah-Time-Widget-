@@ -2,6 +2,7 @@ package com.mishkat.salahwidget
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -64,6 +65,35 @@ fun palette(i: Int): Palette = when (i) {
     else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
 }
 
+/** The app's ground: the theme colour, with a faint starry sky gathered in the top corner on dark themes. Fixed to the screen, so it does not scroll. */
+class StarSky(private val bg: Int, private val dark: Boolean, private val density: Float) : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val stars: List<FloatArray> = run {
+        val rnd = java.util.Random(1448)
+        List(60) {
+            // distance from the corner leans small, so the stars gather there and thin out
+            val t = Math.pow(rnd.nextDouble(), 1.7).toFloat()
+            val ang = (rnd.nextDouble() * Math.PI / 2).toFloat()
+            val reach = 340f * t + 8f
+            floatArrayOf(reach * kotlin.math.cos(ang), reach * kotlin.math.sin(ang) * 0.8f,
+                0.5f + rnd.nextFloat() * (if (rnd.nextFloat() < 0.12f) 1.1f else 0.55f),
+                (0.55f - 0.4f * t) * (0.5f + rnd.nextFloat() * 0.5f))
+        }
+    }
+    override fun draw(c: Canvas) {
+        c.drawColor(bg)
+        if (!dark) return
+        val right = bounds.right.toFloat(); val top = bounds.top.toFloat()
+        for (s in stars) {
+            paint.color = Color.WHITE; paint.alpha = (255 * s[3]).toInt().coerceIn(10, 160)
+            c.drawCircle(right - s[0] * density, top + s[1] * density, s[2] * density, paint)
+        }
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
+}
+
 class Ui(val a: Activity) {
     val prefs = Prefs(a)
     val p = palette(prefs.theme)
@@ -75,6 +105,9 @@ class Ui(val a: Activity) {
         a.window.navigationBarColor = p.bg
         if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
+
+    /** The screen's ground, with stars on dark themes. */
+    fun sky() = StarSky(p.bg, !p.light, d)
 
     fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = r * d }
     fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
@@ -94,7 +127,7 @@ class Ui(val a: Activity) {
 
     /** A scrolling page with the standard edge margins. Returns the column to fill. */
     fun scrollPage(parent: ViewGroup): LinearLayout {
-        val sv = ScrollView(a).apply { setBackgroundColor(p.bg); isFillViewport = true }
+        val sv = ScrollView(a).apply { isFillViewport = true }
         val col = vertical().apply { setPadding(px(Tok.EDGE), px(8), px(Tok.EDGE), px(24)) }
         sv.addView(col)
         parent.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

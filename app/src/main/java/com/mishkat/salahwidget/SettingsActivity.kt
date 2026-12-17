@@ -57,7 +57,7 @@ open class SettingsActivity : Activity() {
     private fun render() {
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply { background = ui.sky() }
         setContentView(root)
         val col = ui.scrollPage(root)
         when (stack.last()) {
