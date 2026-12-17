@@ -296,8 +296,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setTextViewText(R.id.wx_place, wxLines[2])
             v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
             for (t in intArrayOf(R.id.wx_cond, R.id.wx_hl, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
-            v.setViewPadding(R.id.wx_box, 0, 0, 0, 0)
 
+            val sdPx = context.resources.displayMetrics.density * context.resources.configuration.fontScale
             // Clock: as large as the size chosen, in the room the weather leaves (a 20 dp gap between them)
             val wxW = maxOf(
                 (if (w != null) 30f else 0f) + rTop.textWidthDp(if (w != null) "${w.temp.roundToInt()}°" else "", 28f * scale, true),
@@ -306,13 +306,17 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val clockRoom = r.clockFitSp(wDp - 2f * margin - topPadDp - 20 - wxW)
             val clockSp = minOf(prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f), clockRoom)
             v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
+            // The temperature's digits start level with the clock's: both carry space above their digits in
+            // proportion to their size, so the smaller temperature moves down by the difference.
+            v.setViewPadding(R.id.wx_box, 0, (0.2f * (clockSp - 28f * scale) * sdPx).roundToInt().coerceAtLeast(0), 0, 0)
             // Large digits carry their own space: about a fifth of their size above, a little at the left.
             // Pull them in so the digits themselves sit on the margin lines.
             val clockFirst = showTop && prefs.topOpacity == 0
             if (android.os.Build.VERSION.SDK_INT >= 31)
                 v.setViewLayoutMargin(R.id.clock, RemoteViews.MARGIN_START, if (prefs.topOpacity == 0) -0.05f * clockSp * fs else 0f, TypedValue.COMPLEX_UNIT_DIP)
             val vMargin = if (kind == Kind.ONE) 8 else margin
-            val topPad = if (clockFirst) (vMargin - 0.2f * clockSp * fs).coerceAtLeast(2f) else vMargin.toFloat()
+            // The clock's digits sit a fifth of their size below the top of their box; aim the digits at 20 dp from the edge
+            val topPad = if (clockFirst) (20f - 0.2f * clockSp * fs).coerceAtLeast(4f) else vMargin.toFloat()
             v.setViewPadding(R.id.root, (margin * density).toInt(), (topPad * density).toInt(), (margin * density).toInt(), (vMargin * density).toInt())
 
             // Sections and the gaps between them. Spare height is shared by the gaps that show.

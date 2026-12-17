@@ -46,12 +46,12 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-    <!-- Left: the clock with the date under it. Right: the weather in four short lines.
-         Both columns sit on one bottom line, so the weather never goes below the date. -->
+    <!-- Left: the clock with the date under it. Right: the weather in four short lines, its temperature
+         level with the clock's digits (set in code); it is shorter than the clock and date, so ends above the date. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="bottom"
+        android:gravity="top"
         android:orientation="horizontal">
 
         <LinearLayout
