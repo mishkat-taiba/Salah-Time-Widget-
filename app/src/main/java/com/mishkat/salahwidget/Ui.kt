@@ -323,8 +323,8 @@ class Ui(val a: Activity) {
      * [size] is BODY for Today and LABEL for the month. Never wraps.
      */
     fun tableRow(card: LinearLayout, cells: List<String>, first: Int, size: Float, plate: Boolean = false,
-                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false, col: Int = 0): LinearLayout {
-        val row = horizontal().apply { minimumHeight = px(if (header) 32 else Tok.LIST_ROW); setPadding(px(10), 0, px(10), 0) }
+                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false, col: Int = 0, pad: Int = 10): LinearLayout {
+        val row = horizontal().apply { minimumHeight = px(if (header) 32 else Tok.LIST_ROW); setPadding(px(pad), 0, px(pad), 0) }
         if (plate) row.background = round(p.plate, Tok.PLATE)
         cells.forEachIndexed { i, v ->
             val c = when { header -> p.muted; dim || i >= dimFrom -> p.muted; else -> p.text }
@@ -344,8 +344,8 @@ class Ui(val a: Activity) {
     }
 
     /** Width in dp a table column needs for its widest entry. */
-    fun colDp(samples: List<String>, size: Float): Int =
-        (samples.maxOf { measure(it, size) } / a.resources.displayMetrics.density).toInt() + 14
+    fun colDp(samples: List<String>, size: Float, gap: Int = 14): Int =
+        (samples.maxOf { measure(it, size) } / a.resources.displayMetrics.density).toInt() + gap
 
     /** A divider label inside a table (Hijri month changes). */
     fun tableLabel(card: LinearLayout, s: String) {

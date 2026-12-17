@@ -57,6 +57,8 @@ class MainActivity : Activity(), SensorEventListener {
     private var qibla: QiblaView? = null
     private var mosques: List<Triple<String, Double, Double>>? = null
     private var mosquesFrom: Location? = null
+    private var mosquesFailed = false
+    private var mosquesLoading = false
 
     private val en = Locale.ENGLISH
     private val zone get() = Zones.current
@@ -201,27 +203,32 @@ class MainActivity : Activity(), SensorEventListener {
                    else listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
         val names = mapOf("fajr" to "Fajr", "sunrise" to "Sunrise", "duha" to "Duha", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib",
             "maghribend" to "Shafaq", "isha" to "Isha", "midnight" to "Midnight", "lastthird" to "Last \u2153")
-        // Columns keep their full width; if they do not all fit, the table scrolls sideways
-        val w = ui.colDp(listOf("12:33 ") + keys.map { names.getValue(it) }, Tok.LABEL)
-        val first = ui.colDp(listOf("30 Wed"), Tok.LABEL)
-        val needPx = ui.px(first + w * keys.size + 20 + 2 * Tok.PAD)
+        // Compact table: tight columns so six times fit on a phone. Columns keep their full width;
+        // only if they still do not fit (very large text) does the table scroll sideways.
+        val cardPad = 6
+        val w = ui.colDp(listOf("12:33") + keys.map { names.getValue(it) }, Tok.LABEL, gap = 8)
+        val first = ui.colDp(listOf("30 We"), Tok.LABEL, gap = 6)
+        val needPx = ui.px(first + w * keys.size + 8 + 2 * cardPad)
         val roomPx = resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE)
-        val holder = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(2), ui.px(Tok.PAD), ui.px(2)) }
+        val scroll = needPx > roomPx
+        val holder = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(cardPad), ui.px(2), ui.px(cardPad), ui.px(2)) }
         val card = ui.vertical()
-        if (needPx > roomPx) {
-            holder.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(card, ViewGroup.LayoutParams(needPx - ui.px(2 * Tok.PAD), ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        if (scroll) {
+            holder.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(card, ViewGroup.LayoutParams(needPx - ui.px(2 * cardPad), ViewGroup.LayoutParams.WRAP_CONTENT)) })
         } else holder.addView(card, ui.lp())
         col.addView(holder, ui.lp())
-        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, first, Tok.LABEL, header = true, col = if (needPx > roomPx) w else 0)
+        val cw = if (scroll) w else 0
+        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, first, Tok.LABEL, header = true, col = cw, pad = 4)
         val todayEd = PrayerCalc.today(System.currentTimeMillis())
         for (d in 1..month.lengthOfMonth()) {
             val ed = month.atDay(d).toEpochDay()
             val h = PrayerCalc.hijri(ed, prefs)
             if (d == 1 || h.first == 1) ui.tableLabel(card, (if (h.first == 1) "1 " else "") + "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
             val all = PrayerCalc.allOfDay(ed, prefs).associateBy { it.key }
-            val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en))
-            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, col = if (needPx > roomPx) w else 0)
+            val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en)).take(2)
+            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, col = cw, pad = 4)
         }
+        if (scroll) ui.caption(col, "Swipe the table sideways for more times.")
         ui.accentLink(col, "Save as PDF") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
                 .putExtra(Intent.EXTRA_TITLE, "Prayer times ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy", en))}.pdf"), REQ_PDF)
@@ -280,7 +287,8 @@ class MainActivity : Activity(), SensorEventListener {
         val m = ui.card(col)
         val list = mosques
         when {
-            list == null -> { ui.navRow(m, "Finding mosques\u2026") {}; loadMosques() }
+            list == null && mosquesFailed -> ui.navRow(m, "Couldn't load mosques", "Try again") { mosquesFailed = false; render() }
+            list == null -> { ui.navRow(m, "Finding mosques\u2026") {}; if (!mosquesLoading) loadMosques() }
             list.isEmpty() -> ui.navRow(m, "None found within 3 km") {}
             else -> {
                 val here = mosquesFrom
@@ -308,11 +316,13 @@ class MainActivity : Activity(), SensorEventListener {
     private fun here(): Location = Here.last(this) ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }
 
     private fun loadMosques() {
+        mosquesLoading = true
         val from = here()
         Thread {
             val q = "[out:json][timeout:20];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:3000,${from.latitude},${from.longitude});" +
                 "way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:3000,${from.latitude},${from.longitude}););out center 60;"
             val body = Weather.get("https://overpass-api.de/api/interpreter?data=" + Uri.encode(q))
+                ?: Weather.get("https://overpass.kumi.systems/api/interpreter?data=" + Uri.encode(q))
             val found = ArrayList<Triple<String, Double, Double>>()
             runCatching {
                 val els = JSONObject(body!!).getJSONArray("elements")
@@ -330,8 +340,10 @@ class MainActivity : Activity(), SensorEventListener {
             val d = FloatArray(1)
             val sorted = found.sortedBy { Location.distanceBetween(from.latitude, from.longitude, it.second, it.third, d); d[0] }
             runOnUiThread {
+                mosquesLoading = false
                 mosquesFrom = from
-                mosques = if (body == null) emptyList() else sorted
+                mosques = if (body == null) null else sorted
+                mosquesFailed = body == null
                 if (tab == "prayers" && sub == "prepare") render()
             }
         }.start()
