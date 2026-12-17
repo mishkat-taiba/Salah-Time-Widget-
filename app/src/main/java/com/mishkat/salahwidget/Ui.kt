@@ -1,0 +1,325 @@
+package com.mishkat.salahwidget
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+
+/** Times as the phone shows them: 24-hour, or 12-hour without am/pm, like the widget. */
+object Fmt {
+    fun time(context: android.content.Context, ms: Long): String {
+        val z = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        val h = if (android.text.format.DateFormat.is24HourFormat(context)) z.hour else (z.hour + 11) % 12 + 1
+        return "%d:%02d".format(h, z.minute)
+    }
+}
+
+/**
+ * The one design system for every screen. Nothing on a screen sets its own size or colour:
+ * text sizes, row heights, control sizes, corners and margins all come from here.
+ */
+object Tok {
+    const val HERO = 48f      // the one big number: weather and Qibla only
+    const val PRIMARY = 44    // the one full-width main button of a page
+    const val TITLE = 20f
+    const val BODY = 15f
+    const val LABEL = 13f
+    const val CAPTION = 12f
+    const val ROW = 52        // settings rows
+    const val LIST_ROW = 44   // list and table rows
+    const val BUTTON = 40     // round buttons
+    const val STEP = 34       // stepper buttons
+    const val RADIUS = 18f    // cards
+    const val PLATE = 12f     // highlight plates
+    const val PAD = 14        // inside cards
+    const val EDGE = 16       // screen edges
+    const val GAP = 12        // between cards
+}
+
+data class Palette(
+    val bg: Int, val card: Int, val line: Int, val text: Int, val muted: Int,
+    val plate: Int, val accent: Int, val ctrl: Int, val light: Boolean = false
+)
+
+fun palette(i: Int): Palette = when (i) {
+    1 -> Palette(0xFF0E1C18.toInt(), 0xFF152B25.toInt(), 0xFF1F3A32.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FA89E.toInt(), 0xFF21443A.toInt(), 0xFFC8B47A.toInt(), 0xFF1C352E.toInt())
+    2 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt())
+    3 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true)
+    // Classic: the look of the first settings screen
+    else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
+}
+
+class Ui(val a: Activity) {
+    val prefs = Prefs(a)
+    val p = palette(prefs.theme)
+    private val d = a.resources.displayMetrics.density
+    fun px(v: Number) = (v.toFloat() * d).toInt()
+
+    fun applyWindow() {
+        a.window.statusBarColor = p.bg
+        a.window.navigationBarColor = p.bg
+        if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    }
+
+    fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = r * d }
+    fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    fun text(s: CharSequence, size: Float = Tok.BODY, color: Int = p.text, medium: Boolean = false, lines: Int = 1) = TextView(a).apply {
+        text = s; textSize = size; setTextColor(color); includeFontPadding = false
+        typeface = if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+        maxLines = lines; ellipsize = TextUtils.TruncateAt.END
+    }
+
+    fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, weight: Float = 0f) =
+        LinearLayout.LayoutParams(w, h, weight)
+
+    fun vertical() = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    fun horizontal() = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    fun space(w: Int = 0, h: Int = 0) = View(a).also { it.layoutParams = LinearLayout.LayoutParams(px(w), px(h)) }
+
+    /** A scrolling page with the standard edge margins. Returns the column to fill. */
+    fun scrollPage(parent: ViewGroup): LinearLayout {
+        val sv = ScrollView(a).apply { setBackgroundColor(p.bg); isFillViewport = true }
+        val col = vertical().apply { setPadding(px(Tok.EDGE), px(8), px(Tok.EDGE), px(24)) }
+        sv.addView(col)
+        parent.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return col
+    }
+
+    /** Round button: arrows, gear, back. Always 40, always the same colour. */
+    fun roundButton(label: String, desc: String, onClick: () -> Unit) = TextView(a).apply {
+        text = label; textSize = 17f; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
+        background = oval(p.ctrl); contentDescription = desc
+        layoutParams = LinearLayout.LayoutParams(px(Tok.BUTTON), px(Tok.BUTTON)).apply { marginStart = px(8) }
+        setOnClickListener { onClick() }
+    }
+
+    /** "⚙" drawn as text, forced to plain (not emoji) style. */
+    fun gear(onClick: () -> Unit) = roundButton("\u2699\uFE0E", "Settings", onClick)
+
+    /** Screen header: optional back button, title, then actions on the right. Always 56 tall. */
+    fun header(col: LinearLayout, title: String, back: (() -> Unit)?, vararg actions: View) {
+        val row = horizontal().apply { minimumHeight = px(56) }
+        if (back != null) row.addView(roundButton("\u2039", "Back", back).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0; (layoutParams as LinearLayout.LayoutParams).marginEnd = px(10) })
+        row.addView(text(title, Tok.TITLE, medium = true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.forEach { row.addView(it) }
+        col.addView(row, lp())
+    }
+
+    fun subtitle(col: LinearLayout, s: CharSequence) {
+        col.addView(text(s, Tok.LABEL, p.muted, lines = 2).apply { setPadding(0, px(2), 0, px(10)) }, lp())
+    }
+
+    fun section(col: LinearLayout, title: String) {
+        col.addView(text(title, Tok.LABEL, p.accent, medium = true).apply { setPadding(px(4), px(14), 0, px(8)) }, lp())
+    }
+
+    /** A card. Rows added to it get a hairline between them. */
+    fun card(col: LinearLayout, top: Int = 0): LinearLayout {
+        val c = vertical().apply { background = round(p.card, Tok.RADIUS); setPadding(px(Tok.PAD), px(2), px(Tok.PAD), px(2)) }
+        col.addView(c, lp().apply { topMargin = px(top) })
+        return c
+    }
+
+    fun caption(col: LinearLayout, s: CharSequence) {
+        col.addView(text(s, Tok.CAPTION, p.muted, lines = 4).apply { setPadding(px(4), px(8), px(4), 0); setLineSpacing(0f, 1.2f) }, lp())
+    }
+
+    private fun addRow(card: LinearLayout, row: View) {
+        if (card.childCount > 0) card.addView(View(a).apply { setBackgroundColor(p.line) }, lp(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        card.addView(row, lp())
+    }
+
+    /** Label (and optional caption under it) on the left, control on the right. Always at least 52 tall. */
+    private fun rowShell(label: String, caption: String?): Pair<LinearLayout, LinearLayout> {
+        val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
+        val left = vertical()
+        left.addView(text(label, Tok.BODY, p.text, lines = 2), lp())
+        if (caption != null) left.addView(text(caption, Tok.CAPTION, p.muted, lines = 3).apply { setPadding(0, px(3), 0, 0) }, lp())
+        row.addView(left, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(12) })
+        return row to left
+    }
+
+    /** Opens something: a value and a chevron on the right. */
+    fun navRow(card: LinearLayout, label: String, value: String = "", caption: String? = null, onClick: () -> Unit): View {
+        val (row, _) = rowShell(label, caption)
+        if (value.isNotEmpty()) row.addView(text(value, Tok.BODY, p.muted).apply { maxWidth = px(200) })
+        row.addView(text("\u203A", 20f, p.muted).apply { setPadding(px(10), 0, 0, px(2)) })
+        row.setOnClickListener { onClick() }
+        addRow(card, row); return row
+    }
+
+    /** On or off: always a switch on the right. */
+    fun switchRow(card: LinearLayout, label: String, on: Boolean, caption: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit): Switch {
+        val (row, _) = rowShell(label, caption)
+        val sw = Switch(a).apply {
+            isChecked = on; isEnabled = enabled
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(states, intArrayOf(p.card, p.muted))
+            trackTintList = ColorStateList(states, intArrayOf(p.accent, p.ctrl))
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        }
+        row.addView(sw)
+        row.alpha = if (enabled) 1f else 0.45f
+        row.setOnClickListener { if (sw.isEnabled) sw.toggle() }
+        addRow(card, row); return sw
+    }
+
+    /** Two or three choices: a segmented control, always 34 tall. */
+    fun segRow(card: LinearLayout, label: String, options: List<String>, selected: Int, caption: String? = null, onPick: (Int) -> Unit): View {
+        val (row, _) = rowShell(label, caption)
+        val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
+        val views = options.mapIndexed { i, o ->
+            text(o, Tok.LABEL, p.muted).apply {
+                gravity = Gravity.CENTER; minHeight = px(Tok.STEP - 6); setPadding(px(12), 0, px(12), 0)
+                setOnClickListener { onPick(i); paintSeg(seg, i) }
+            }
+        }
+        views.forEach { seg.addView(it, lp(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP - 6))) }
+        paintSeg(seg, selected)
+        row.addView(seg)
+        addRow(card, row); return row
+    }
+
+    private fun paintSeg(seg: LinearLayout, sel: Int) {
+        for (i in 0 until seg.childCount) {
+            val t = seg.getChildAt(i) as TextView
+            t.background = if (i == sel) round(p.plate, 9f) else null
+            t.setTextColor(if (i == sel) p.text else p.muted)
+        }
+    }
+
+    /** Numbers: − value +, buttons always 34. */
+    fun stepRow(card: LinearLayout, label: String, start: Int, min: Int, max: Int, unit: String, caption: String? = null,
+                step: Int = 1, signed: Boolean = false, zero: String? = null, onSet: (Int) -> Unit): View {
+        val (row, _) = rowShell(label, caption)
+        var v = start
+        val shown = text("", Tok.BODY, p.text).apply { gravity = Gravity.CENTER; minWidth = px(66) }
+        fun show() { shown.text = if (v == 0 && zero != null) zero else (if (signed && v > 0) "+" else "") + v + unit }
+        fun btn(s: String, delta: Int) = TextView(a).apply {
+            text = s; textSize = 17f; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
+            background = oval(p.ctrl)
+            setOnClickListener { v = (v + delta).coerceIn(min, max); onSet(v); show() }
+        }
+        show()
+        row.addView(btn("\u2212", -step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
+        row.addView(shown)
+        row.addView(btn("+", step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
+        addRow(card, row); return row
+    }
+
+    /** 0 to 100 % in steps of 1: label and value on one line, slider under it. */
+    fun sliderRow(card: LinearLayout, label: String, start: Int, onSet: (Int) -> Unit): View {
+        val box = vertical().apply { setPadding(0, px(10), 0, px(6)) }
+        val head = horizontal()
+        head.addView(text(label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val shown = text("$start%", Tok.BODY, p.muted)
+        head.addView(shown)
+        box.addView(head, lp())
+        box.addView(SeekBar(a).apply {
+            max = 100; progress = start
+            progressTintList = ColorStateList.valueOf(p.accent); thumbTintList = ColorStateList.valueOf(p.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(p.ctrl)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, v: Int, fromUser: Boolean) { shown.text = "$v%"; onSet(v) }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }, lp().apply { topMargin = px(6) })
+        addRow(card, box); return box
+    }
+
+    /** Colours: a dot on the right that opens the wheel. */
+    fun colorRow(card: LinearLayout, label: String, color: Int, onPick: (Int) -> Unit): View {
+        val (row, _) = rowShell(label, null)
+        val dot = View(a).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(px(1), p.line) } }
+        row.addView(dot, LinearLayout.LayoutParams(px(28), px(28)))
+        row.setOnClickListener {
+            ColorPicker.show(a, label, color) { c -> onPick(c); (dot.background as GradientDrawable).setColor(c) }
+        }
+        addRow(card, row); return row
+    }
+
+    /** A list row with a tick on the chosen item (used on choice pages instead of drop-downs). */
+    fun choiceRow(card: LinearLayout, label: String, chosen: Boolean, caption: String? = null, onClick: () -> Unit): View {
+        val (row, _) = rowShell(label, caption)
+        row.addView(text(if (chosen) "\u2713" else "", 17f, p.accent).apply { minWidth = px(20); gravity = Gravity.END })
+        row.setOnClickListener { onClick() }
+        addRow(card, row); return row
+    }
+
+    /** A plain list row: name on the left, values on the right in fixed-width columns. 44 tall. */
+    fun valuesRow(card: LinearLayout, name: String, values: List<String>, colWidth: Int, dim: Boolean, plate: Boolean): View {
+        val row = horizontal().apply { minimumHeight = px(Tok.LIST_ROW); setPadding(px(10), 0, px(10), 0) }
+        if (plate) row.background = round(p.plate, Tok.PLATE)
+        val c = if (dim) p.muted else p.text
+        row.addView(text(name, Tok.BODY, c), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        values.forEachIndexed { i, v ->
+            row.addView(text(v, Tok.BODY, if (i > 0) p.muted else c).apply { gravity = Gravity.END; fontFeatureSettings = "tnum" }, lp(px(colWidth), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card.addView(row, lp().apply { if (card.childCount > 0) topMargin = px(0) })
+        return row
+    }
+
+    fun accentLink(col: LinearLayout, label: String, onClick: () -> Unit) {
+        val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(px(4), 0, px(4), 0); setOnClickListener { onClick() } }
+        row.addView(text(label, Tok.BODY, p.accent), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text("\u203A", 20f, p.accent))
+        col.addView(row, lp())
+    }
+
+    /**
+     * A table row: first cell at [first] dp wide, the others sharing the rest equally, right-aligned.
+     * [size] is BODY for Today and LABEL for the month. Never wraps.
+     */
+    fun tableRow(card: LinearLayout, cells: List<String>, first: Int, size: Float, plate: Boolean = false,
+                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false): LinearLayout {
+        val row = horizontal().apply { minimumHeight = px(if (header) 32 else Tok.LIST_ROW); setPadding(px(10), 0, px(10), 0) }
+        if (plate) row.background = round(p.plate, Tok.PLATE)
+        cells.forEachIndexed { i, v ->
+            val c = when { header -> p.muted; dim || i >= dimFrom -> p.muted; else -> p.text }
+            val t = text(v, if (header) Tok.CAPTION else size, c).apply {
+                fontFeatureSettings = "tnum"
+                gravity = if (i == 0) Gravity.START else Gravity.END
+            }
+            if (i == 0) row.addView(t, lp(px(first), ViewGroup.LayoutParams.WRAP_CONTENT))
+            else row.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        card.addView(row, lp())
+        return row
+    }
+
+    /** A divider label inside a table (Hijri month changes). */
+    fun tableLabel(card: LinearLayout, s: String) {
+        card.addView(text(s, Tok.CAPTION, p.accent, medium = true).apply { setPadding(px(10), px(10), px(10), px(4)) }, lp())
+    }
+
+    /** A text button the same height as the round buttons. */
+    fun pill(label: String, onClick: () -> Unit) = TextView(a).apply {
+        text = label; textSize = Tok.LABEL; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
+        background = round(p.ctrl, 20f); setPadding(px(14), 0, px(14), 0)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.BUTTON)).apply { marginStart = px(8) }
+        setOnClickListener { onClick() }
+    }
+
+    /** The page's main action: full width, accent. */
+    fun primary(col: LinearLayout, label: String, onClick: () -> Unit) {
+        val b = text(label, Tok.BODY, if (p.light) Color.WHITE else p.bg, medium = true).apply {
+            gravity = Gravity.CENTER; background = round(p.accent, 22f); setOnClickListener { onClick() }
+        }
+        col.addView(b, lp(ViewGroup.LayoutParams.MATCH_PARENT, px(Tok.PRIMARY)).apply { topMargin = px(20) })
+    }
+
+    fun muted(c: Int, alpha: Float) = Color.argb((Color.alpha(c) * alpha).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+}

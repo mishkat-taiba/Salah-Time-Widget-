@@ -17,7 +17,7 @@
         android:orientation="horizontal">
 
         <TextClock
-                android:fontFamily="sans-serif-condensed"
+            android:fontFamily="sans-serif-condensed"
             android:id="@+id/clock"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -34,6 +34,7 @@
             android:textStyle="bold" />
 
         <LinearLayout
+            android:id="@+id/wx_box"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
@@ -52,7 +53,7 @@
                     android:layout_marginEnd="6dp" />
 
                 <TextView
-                android:fontFamily="sans-serif-condensed"
+                    android:fontFamily="sans-serif-condensed"
                     android:id="@+id/wx_temp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -80,7 +81,7 @@
 
     <!-- Both dates on one line, full width -->
     <TextView
-                android:fontFamily="sans-serif-condensed"
+        android:fontFamily="sans-serif-condensed"
         android:id="@+id/date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

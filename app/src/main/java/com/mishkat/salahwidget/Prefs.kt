@@ -42,12 +42,153 @@ const val DEFAULT_IQAMA_COLOR = 0xFF7BE3B0.toInt()
 val FONT_NAMES = listOf("Default", "Light", "Condensed", "Serif", "Monospace")
 val FONT_FAMILIES = listOf("sans-serif", "sans-serif-light", "sans-serif-condensed", "serif", "monospace")
 
+/** Isha choices beyond the authorities: by twilight. Angles are provisional, pending a scholarly reference. */
+const val ISHA_RED = "RED"
+const val ISHA_WHITE = "WHITE"
+const val RED_TWILIGHT_ANGLE = 15.0
+const val WHITE_TWILIGHT_ANGLE = 18.0
+
+val THEME_NAMES = listOf("Classic", "Madinah green", "Desert night", "Paper")
+val MODEL_NAMES = listOf("Best match", "ECMWF", "GFS", "ICON")
+val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
+
+/** The extra (non-salah) times, in the order they appear in the day. */
+val EXTRA_KEYS = listOf("sunrise", "duha", "maghribend", "midnight", "lastthird")
+const val MAX_EXTRAS = 2
+
 class Prefs(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
 
-    var method: Method
+    /** Earlier versions kept one method for Fajr and Isha together. */
+    private val legacyMethod: Method
         get() = runCatching { Method.valueOf(p.getString("method", Method.UMM_AL_QURA.name)!!) }.getOrDefault(Method.UMM_AL_QURA)
-        set(v) = p.edit().putString("method", v.name).apply()
+
+    var fajrAuth: Method
+        get() = p.getString("fajr_auth", null)?.let { runCatching { Method.valueOf(it) }.getOrNull() } ?: legacyMethod
+        set(v) = p.edit().putString("fajr_auth", v.name).apply()
+
+    /** A Method name, or ISHA_RED / ISHA_WHITE. */
+    var ishaAuth: String
+        get() = p.getString("isha_auth", null) ?: legacyMethod.name
+        set(v) {
+            p.edit().putString("isha_auth", v).apply()
+            if (!ishaFixed) setShows("maghribend", false)
+        }
+
+    /** Isha set at a fixed time after Maghrib (Umm al-Qura, Gulf, Qatar). */
+    val ishaFixed: Boolean
+        get() = runCatching { Method.valueOf(ishaAuth).ishaMinutes > 0 }.getOrDefault(false)
+
+    fun ishaLabel(): String = when (ishaAuth) {
+        ISHA_RED -> "Red twilight"
+        ISHA_WHITE -> "White twilight (Hanafi)"
+        else -> runCatching { Method.valueOf(ishaAuth).label }.getOrDefault(ishaAuth)
+    }
+
+    /** Ramadan Isha delay: on by default with a fixed-interval Isha, off otherwise. */
+    var ramadanDelay: Boolean
+        get() = if (p.contains("ramadan_delay")) p.getBoolean("ramadan_delay", false) else ishaFixed
+        set(v) = p.edit().putBoolean("ramadan_delay", v).apply()
+    var ramadanDelayMinutes: Int
+        get() = p.getInt("ramadan_delay_min", 30)
+        set(v) = p.edit().putInt("ramadan_delay_min", v.coerceIn(5, 90)).apply()
+
+    /** With a fixed-interval Isha: Maghrib ends at the red (0) or white (1) twilight. */
+    var maghribEndsWhite: Boolean
+        get() = p.getBoolean("maghrib_white", false)
+        set(v) = p.edit().putBoolean("maghrib_white", v).apply()
+
+    var hijriAdjust: Int
+        get() = p.getInt("hijri_adj", 0)
+        set(v) = p.edit().putInt("hijri_adj", v.coerceIn(-2, 2)).apply()
+
+    var calendarHijriFirst: Boolean
+        get() = p.getBoolean("cal_hijri_first", true)
+        set(v) = p.edit().putBoolean("cal_hijri_first", v).apply()
+
+    /** Height above the surrounding land, in metres: lowers the horizon for sunrise and sunset. */
+    var elevation: Int
+        get() = p.getInt("elevation", 0)
+        set(v) = p.edit().putInt("elevation", v.coerceIn(0, 3000)).apply()
+
+    // ---- Notifications (all off until the person turns them on)
+    var notifyOn: Boolean
+        get() = p.getBoolean("n_on", false)
+        set(v) = p.edit().putBoolean("n_on", v).apply()
+    /** Per salah: 0 adhan sound, 1 short tone, 2 no notification. */
+    fun alertMode(key: String): Int = p.getInt("n_mode_$key", 1)
+    fun setAlertMode(key: String, v: Int) = p.edit().putInt("n_mode_$key", v).apply()
+    /** Minutes before iqama for a reminder; 0 is off. */
+    var iqamaReminder: Int
+        get() = p.getInt("n_iqrem", 0)
+        set(v) = p.edit().putInt("n_iqrem", v.coerceIn(0, 30)).apply()
+    var silentAtIqama: Boolean
+        get() = p.getBoolean("n_silent", false)
+        set(v) = p.edit().putBoolean("n_silent", v).apply()
+    var silentMinutes: Int
+        get() = p.getInt("n_silent_min", 20)
+        set(v) = p.edit().putInt("n_silent_min", v.coerceIn(5, 90)).apply()
+    /** Ringer mode saved before going silent; -1 when nothing to restore. */
+    var savedRinger: Int
+        get() = p.getInt("n_saved_ringer", -1)
+        set(v) = p.edit().putInt("n_saved_ringer", v).apply()
+    var tahajjud: Boolean
+        get() = p.getBoolean("n_tahajjud", false)
+        set(v) = p.edit().putBoolean("n_tahajjud", v).apply()
+    /** Minutes after the start of the last third. */
+    var tahajjudOffset: Int
+        get() = p.getInt("n_tahajjud_off", 0)
+        set(v) = p.edit().putInt("n_tahajjud_off", v.coerceIn(0, 120)).apply()
+    var jumuahReminder: Int
+        get() = p.getInt("n_jumuah", 45)
+        set(v) = p.edit().putInt("n_jumuah", v.coerceIn(0, 120)).apply()
+    var kahfReminder: Boolean
+        get() = p.getBoolean("n_kahf", true)
+        set(v) = p.edit().putBoolean("n_kahf", v).apply()
+
+    var travelMode: Boolean
+        get() = p.getBoolean("travel", false)
+        set(v) = p.edit().putBoolean("travel", v).apply()
+    var setupDone: Boolean
+        get() = p.getBoolean("setup_done", false) || p.contains("method") || p.contains("place")
+        set(v) = p.edit().putBoolean("setup_done", v).apply()
+
+    /** Every setting as JSON, for backup. */
+    fun export(): String {
+        val o = org.json.JSONObject()
+        for ((k, v) in p.all) if (!k.startsWith("wx") && k != "n_saved_ringer") o.put(k, v)
+        o.put("_app", "salah-widget"); o.put("_v", 1)
+        return o.toString(2)
+    }
+
+    /** Restores a backup. Returns false if it is not one of ours. */
+    fun importJson(json: String): Boolean {
+        val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return false
+        if (o.optString("_app") != "salah-widget") return false
+        val e = p.edit()
+        for (k in o.keys()) {
+            if (k.startsWith("_")) continue
+            when (val v = o.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Double -> e.putFloat(k, v.toFloat())
+                is String -> e.putString(k, v)
+            }
+        }
+        e.apply(); return true
+    }
+
+    var theme: Int
+        get() = p.getInt("theme", 0).coerceIn(0, THEME_NAMES.size - 1)
+        set(v) = p.edit().putInt("theme", v).apply()
+
+    var forecastModel: Int
+        get() = p.getInt("model", 0).coerceIn(0, MODEL_KEYS.size - 1)
+        set(v) = p.edit().putInt("model", v).apply()
+
+    /** The extra times shown in the widget row: at most MAX_EXTRAS, in day order. */
+    fun shownExtras(): List<String> = EXTRA_KEYS.filter { shows(it) && (it != "maghribend" || ishaFixed) }.take(MAX_EXTRAS)
 
     var hanafiAsr: Boolean
         get() = p.getBoolean("hanafi", false)
@@ -95,7 +236,7 @@ class Prefs(context: Context) {
         get() = p.getInt("bg", 0)
         set(v) = p.edit().putInt("bg", v).apply()
     /** Optional points: sunrise, duha, midnight, lastthird. Shown unless turned off. */
-    fun shows(key: String): Boolean = p.getBoolean("show_$key", true)
+    fun shows(key: String): Boolean = p.getBoolean("show_$key", key == "sunrise" || key == "lastthird")
     fun setShows(key: String, v: Boolean) = p.edit().putBoolean("show_$key", v).apply()
 
     var showFasting: Boolean

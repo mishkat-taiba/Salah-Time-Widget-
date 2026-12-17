@@ -2,296 +2,368 @@ package com.mishkat.salahwidget
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 
+/**
+ * Settings as a short main list, each item opening its own page.
+ * Order follows how people set things up: where you are, how times are worked out,
+ * what happens at those times, then how it all looks.
+ */
 class SettingsActivity : Activity() {
+    private lateinit var ui: Ui
     private lateinit var prefs: Prefs
-    private lateinit var list: LinearLayout
-    private var d = 1f
-
-    private val bgColor = Color.rgb(22, 24, 28)
-    private val cardColor = Color.rgb(34, 37, 43)
-    private val accent = 0xFFF6DF94.toInt()
+    private val stack = ArrayList<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = Prefs(this)
-        d = resources.displayMetrics.density
-        window.statusBarColor = bgColor
-        window.navigationBarColor = bgColor
+        stack.add(intent.getStringExtra("page") ?: "home")
         render()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::list.isInitialized) render()
     }
 
     override fun onPause() {
         super.onPause()
         SalahWidgetProvider.refreshAll(this)
+        Alerts.schedule(applicationContext)
         val app = applicationContext
-        if (Weather.stale(prefs, System.currentTimeMillis())) Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
+        if (Weather.stale(Prefs(app), System.currentTimeMillis())) Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
     }
 
-    private fun px(v: Int) = (v * d).toInt()
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (stack.size > 1) { stack.removeAt(stack.size - 1); render() } else super.onBackPressed()
+    }
+
+    private fun open(page: String) { stack.add(page); render() }
+    @Suppress("DEPRECATION")
+    private fun back() { onBackPressed() }
 
     private fun render() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bgColor) }
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(16), px(12), px(32)) }
-        scroll.addView(list)
-        setContentView(scroll)
-
-        list.addView(TextView(this).apply {
-            text = "Salah Widget"; textSize = 26f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
-            setPadding(px(6), px(8), px(6), px(4))
-        })
-        list.addView(TextView(this).apply {
-            text = "Add the widget from your home screen: long-press an empty space, tap Widgets, find Salah Widget. It comes in 3, 4 and 5 columns wide. Changes here apply when you leave this screen."
-            textSize = 13f; setTextColor(Color.rgb(156, 161, 169)); setPadding(px(6), 0, px(6), px(8))
-        })
-
-        // Location
-        card("Location") { c ->
-            c.addView(row("City", prefs.place) {
-                val names = CITIES.map { it.name }.toTypedArray()
-                AlertDialog.Builder(this).setTitle("City").setItems(names) { _, i ->
-                    val city = CITIES[i]
-                    prefs.place = city.name; prefs.lat = city.lat; prefs.lng = city.lng; prefs.wxAt = 0L
-                    render()
-                }.show()
-            })
-            c.addView(row("Use phone location", "") { usePhoneLocation() })
-            c.addView(choice("Temperature", listOf("°C", "°F"), if (prefs.celsius) 0 else 1) { prefs.celsius = it == 0; prefs.wxAt = 0L })
+        ui = Ui(this); prefs = ui.prefs
+        ui.applyWindow()
+        val root = FrameLayout(this)
+        setContentView(root)
+        val col = ui.scrollPage(root)
+        when (stack.last()) {
+            "location" -> location(col)
+            "city" -> city(col)
+            "prayer" -> prayer(col)
+            "quick" -> quick(col)
+            "fajr" -> fajr(col)
+            "isha" -> isha(col)
+            "finetune" -> fineTune(col)
+            "iqama" -> iqama(col)
+            "widget" -> widget(col)
+            "font" -> font(col)
+            "calendar" -> calendar(col)
+            "weather" -> weather(col)
+            "model" -> model(col)
+            "appearance" -> appearance(col)
+            "theme" -> theme(col)
+            "about" -> about(col)
+            "notify" -> notifications(col)
+            "silent" -> silent(col)
+            "backup" -> backup(col)
+            else -> home(col)
         }
+    }
 
-        // Calculation
-        card("Calculation") { c ->
-            c.addView(row("Method", prefs.method.label) {
-                val m = Method.values()
-                AlertDialog.Builder(this).setTitle("Calculation method").setItems(m.map { it.label }.toTypedArray()) { _, i ->
-                    prefs.method = m[i]; render()
-                }.show()
-            })
-            c.addView(choice("Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0) { prefs.hanafiAsr = it == 1 }
-                .also { addNote(it, "Standard: Shafi'i, Maliki, Hanbali") })
-            c.addView(stepper("Duha after sunrise", prefs.duhaMinutes, 5, 60, " min") { prefs.duhaMinutes = it })
-            c.addView(android.widget.CheckBox(this).apply {
-                text = "Isha ends at midnight (optional view)\nThe bar runs Isha to Midnight, then Midnight to Fajr"
-                textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.ishaEndsMidnight
-                setPadding(px(6), px(8), 0, px(8))
-                setOnCheckedChangeListener { _, on -> prefs.ishaEndsMidnight = on }
-            })
-        }
+    private fun backAction(): () -> Unit = { back() }
 
-        // Fine-tune each time
-        card("Adjust times (minutes)") { c ->
-            for ((k, n) in listOf("fajr" to "Fajr", "sunrise" to "Sunrise", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib", "isha" to "Isha")) {
-                c.addView(stepper(n, prefs.adjust(k), -30, 30, " min", signed = true) { prefs.setAdjust(k, it) })
-            }
-        }
-
-        // Iqama
-        card("Iqama after adhan") { c ->
-            for (k in SALAH_KEYS) c.addView(stepper(SALAH_NAMES.getValue(k), prefs.iqama(k), 0, 60, " min") { prefs.setIqama(k, it) })
-        }
-
-        // Which extra times to show
-        card("Show in the times row") { c ->
-            for ((k, n) in listOf("sunrise" to "Sunrise", "duha" to "Duha", "midnight" to "Midnight (½ night)", "lastthird" to "Last third of the night")) {
-                c.addView(android.widget.CheckBox(this).apply {
-                    text = n; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.shows(k)
-                    setPadding(px(6), px(8), 0, px(8))
-                    setOnCheckedChangeListener { _, on -> prefs.setShows(k, on) }
-                })
-            }
-        }
-
-        card("Fasting") { c ->
-            c.addView(android.widget.CheckBox(this).apply {
-                text = "Show the next suhoor or iftar time beside the bar"; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)); isChecked = prefs.showFasting
-                setPadding(px(6), px(8), 0, px(8))
-                setOnCheckedChangeListener { _, on -> prefs.showFasting = on }
-            })
-        }
-
-        // Widget look
-        card("Widget") { c ->
-            c.addView(choice("Timeline", listOf("Single bar", "Stages"), prefs.timeline) { prefs.timeline = it })
-            c.addView(row("Font", FONT_NAMES[prefs.font]) {
-                AlertDialog.Builder(this).setTitle("Font").setItems(FONT_NAMES.toTypedArray()) { _, i -> prefs.font = i; render() }.show()
-            })
-            c.addView(choice("Clock size", listOf("S", "M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it })
-            c.addView(choice("Text size", listOf("S", "M", "L", "XL"), prefs.textSize) { prefs.textSize = it })
-            c.addView(choice("Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it })
-            c.addView(slider("Times row shade", prefs.stripShade) { prefs.stripShade = it })
-            c.addView(slider("Bar shade", prefs.barShade) { prefs.barShade = it })
-            c.addView(colorRow("Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it })
-        }
-
-        // Battery: let the widget update on time
-        val pm = getSystemService(android.os.PowerManager::class.java)
+    private fun home(col: LinearLayout) {
+        ui.header(col, "Settings", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "Location", prefs.place) { open("location") }
+        ui.navRow(c, "Prayer times", prefs.fajrAuth.label.substringBefore(" (")) { open("prayer") }
+        ui.navRow(c, "Iqama", SALAH_KEYS.joinToString(" · ") { prefs.iqama(it).toString() } + " min") { open("iqama") }
+        ui.navRow(c, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
+        ui.navRow(c, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
+        val c2 = ui.card(col, Tok.GAP)
+        ui.navRow(c2, "Widget") { open("widget") }
+        ui.navRow(c2, "Calendar", if (prefs.hijriAdjust == 0) "" else "%+d days".format(prefs.hijriAdjust)) { open("calendar") }
+        ui.navRow(c2, "Weather", MODEL_NAMES[prefs.forecastModel]) { open("weather") }
+        ui.navRow(c2, "Appearance", THEME_NAMES[prefs.theme]) { open("appearance") }
+        val c3 = ui.card(col, Tok.GAP)
+        val pm = getSystemService(PowerManager::class.java)
         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            list.addView(Button(this).apply {
-                text = "Keep the widget on time (battery setting)"
-                setOnClickListener {
-                    runCatching {
-                        startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
-                    }
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
-        }
-
-        list.addView(Button(this).apply {
-            text = "Refresh widget now"
-            setOnClickListener {
-                SalahWidgetProvider.refreshAll(this@SettingsActivity)
-                val app = applicationContext
-                Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
-                Toast.makeText(this@SettingsActivity, "Updating", Toast.LENGTH_SHORT).show()
-            }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
-
-        val count = SalahWidgetProvider.placedCount(applicationContext)
-        list.addView(TextView(this).apply {
-            text = if (count == 0) "No widget placed yet." else "Widgets placed: $count"
-            textSize = 12f; setTextColor(Color.rgb(156, 161, 169)); gravity = Gravity.CENTER; setPadding(0, px(12), 0, 0)
-        })
-    }
-
-    private fun card(title: String, fill: (LinearLayout) -> Unit) {
-        val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(cardColor); cornerRadius = 16 * d }
-            setPadding(px(16), px(10), px(16), px(10))
-        }
-        c.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(accent); setTypeface(typeface, Typeface.BOLD); setPadding(0, px(4), 0, px(4)) })
-        fill(c)
-        list.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
-    }
-
-    private fun line(label: String): Pair<LinearLayout, TextView> {
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(10), 0, px(10)) }
-        val l = TextView(this).apply { text = label; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)) }
-        r.addView(l, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        return r to l
-    }
-
-    private fun addNote(rowView: View, note: String) {
-        val r = rowView as LinearLayout
-        val label = r.getChildAt(0) as TextView
-        label.text = "${label.text}\n$note"
-        label.textSize = 15f
-    }
-
-    private fun row(label: String, value: String, onClick: () -> Unit): View {
-        val (r, _) = line(label)
-        r.addView(TextView(this).apply { text = if (value.isEmpty()) "›" else "$value  ›"; textSize = 15f; setTextColor(Color.rgb(201, 204, 210)) })
-        r.setOnClickListener { onClick() }
-        return r
-    }
-
-    private fun choice(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit): View {
-        val (r, _) = line(label)
-        val group = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { setColor(bgColor); cornerRadius = 10 * d }
-            setPadding(px(3), px(3), px(3), px(3))
-        }
-        val views = mutableListOf<TextView>()
-        fun paint(sel: Int) = views.forEachIndexed { i, t ->
-            t.background = if (i == sel) GradientDrawable().apply { setColor(Color.rgb(58, 63, 71)); cornerRadius = 8 * d } else null
-            t.setTextColor(if (i == sel) Color.WHITE else Color.rgb(156, 161, 169))
-        }
-        options.forEachIndexed { i, o ->
-            val t = TextView(this).apply {
-                text = o; textSize = 13f; setPadding(px(10), px(6), px(10), px(6))
-                setOnClickListener { onPick(i); paint(i) }
-            }
-            views.add(t); group.addView(t)
-        }
-        paint(selected)
-        r.addView(group)
-        return r
-    }
-
-    private fun stepper(label: String, start: Int, min: Int, max: Int, unit: String, signed: Boolean = false, step: Int = 1, onSet: (Int) -> Unit): View {
-        val (r, _) = line(label)
-        var value = start
-        val shown = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; minWidth = px(64) }
-        fun show() { shown.text = (if (signed && value > 0) "+" else "") + value + unit }
-        fun btn(sym: String, delta: Int) = TextView(this).apply {
-            text = sym; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(48, 52, 59)) }
-            setOnClickListener { value = (value + delta).coerceIn(min, max); onSet(value); show() }
-        }
-        show()
-        r.addView(btn("−", -step), LinearLayout.LayoutParams(px(36), px(36)))
-        r.addView(shown)
-        r.addView(btn("+", step), LinearLayout.LayoutParams(px(36), px(36)))
-        return r
-    }
-
-    /** 0 to 100 % in steps of 1, with the value shown beside it. */
-    private fun slider(label: String, start: Int, onSet: (Int) -> Unit): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, px(8), 0, px(4)) }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        head.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(Color.rgb(236, 238, 241)) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val shown = TextView(this).apply { text = "$start%"; textSize = 15f; setTextColor(Color.WHITE) }
-        head.addView(shown)
-        box.addView(head)
-        box.addView(android.widget.SeekBar(this).apply {
-            max = 100; progress = start
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, fromUser: Boolean) { shown.text = "$v%"; onSet(v) }
-                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
-                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
-            })
-        })
-        return box
-    }
-
-    private fun colorRow(label: String, start: Int, onPick: (Int) -> Unit): View {
-        val (r, _) = line(label)
-        val dot = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(start); setStroke(px(1), Color.GRAY) } }
-        r.addView(dot, LinearLayout.LayoutParams(px(30), px(30)))
-        r.setOnClickListener {
-            ColorPicker.show(this, label, Prefs(this).let { if (label.startsWith("Iqama")) it.iqamaColor else it.nextColor }) { c ->
-                onPick(c)
-                (dot.background as GradientDrawable).setColor(c)
+            ui.navRow(c3, "Keep the widget on time", caption = "Lets the widget update every minute") {
+                runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             }
         }
-        return r
+        ui.navRow(c3, "Refresh widget now") {
+            SalahWidgetProvider.refreshAll(this)
+            val app = applicationContext
+            Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
+            Toast.makeText(this, "Updating", Toast.LENGTH_SHORT).show()
+        }
+        ui.navRow(c3, "Backup and timetable") { open("backup") }
+        ui.navRow(c3, "About") { open("about") }
+    }
+
+    private fun location(col: LinearLayout) {
+        ui.header(col, "Location", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "City", prefs.place) { open("city") }
+        ui.navRow(c, "Use phone location", caption = "Sets the place from your phone's last known location") { usePhoneLocation() }
+        ui.switchRow(c, "Travel mode", prefs.travelMode, "Moves to where you are when you open the app more than 25 km away") {
+            prefs.travelMode = it
+            if (it && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 6)
+        }
+        ui.stepRow(c, "Elevation", prefs.elevation, 0, 3000, " m", "Height above the land around you. Moves sunrise and Maghrib slightly. Usually 0", step = 50, zero = "0 m") { prefs.elevation = it }
+    }
+
+    private fun city(col: LinearLayout) {
+        ui.header(col, "City", backAction())
+        val c = ui.card(col)
+        for (city in CITIES) ui.choiceRow(c, city.name, prefs.place == city.name) {
+            prefs.place = city.name; prefs.lat = city.lat; prefs.lng = city.lng; prefs.wxAt = 0L; back()
+        }
+    }
+
+    private fun prayer(col: LinearLayout) {
+        ui.header(col, "Prayer times", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "Quick setup by madhhab", caption = "Sets Asr, Isha and Maghrib in one step") { open("quick") }
+        ui.section(col, "Times")
+        val c2 = ui.card(col)
+        ui.navRow(c2, "Fajr", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
+        ui.segRow(c2, "Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0, "Standard: Shafi'i, Maliki, Hanbali") { prefs.hanafiAsr = it == 1 }
+        ui.navRow(c2, "Isha", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
+        if (prefs.ishaFixed) {
+            ui.segRow(c2, "Maghrib ends at", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Twilight that ends Maghrib. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
+        }
+        ui.section(col, "Ramadan and night")
+        val c3 = ui.card(col)
+        ui.switchRow(c3, "Ramadan Isha delay", prefs.ramadanDelay, "Adds time to Isha throughout Ramadan") { prefs.ramadanDelay = it; render() }
+        if (prefs.ramadanDelay) ui.stepRow(c3, "Delay", prefs.ramadanDelayMinutes, 5, 90, " min", step = 5) { prefs.ramadanDelayMinutes = it }
+        ui.switchRow(c3, "Isha ends at midnight", prefs.ishaEndsMidnight, "The bar runs Isha to Midnight, then to Fajr") { prefs.ishaEndsMidnight = it }
+        ui.section(col, "Adjustments")
+        val c4 = ui.card(col)
+        ui.stepRow(c4, "Duha after sunrise", prefs.duhaMinutes, 5, 60, " min") { prefs.duhaMinutes = it }
+        ui.navRow(c4, "Fine-tune times", caption = "Move any time by a few minutes") { open("finetune") }
+    }
+
+    private fun quick(col: LinearLayout) {
+        ui.header(col, "Quick setup", backAction())
+        val c = ui.card(col)
+        ui.choiceRow(c, "Umm al-Qura (official)", false, "Asr Standard · Isha 90 min after Maghrib · Ramadan delay on") {
+            prefs.hanafiAsr = false; prefs.ishaAuth = Method.UMM_AL_QURA.name; prefs.maghribEndsWhite = false; prefs.ramadanDelay = true; back()
+        }
+        ui.choiceRow(c, "Hanafi", false, "Asr at twice the shadow · Isha at the white twilight") {
+            prefs.hanafiAsr = true; prefs.ishaAuth = ISHA_WHITE; prefs.maghribEndsWhite = true; prefs.ramadanDelay = false; back()
+        }
+        ui.choiceRow(c, "Shafi'i, Maliki, Hanbali", false, "Asr at equal shadow · Isha at the red twilight") {
+            prefs.hanafiAsr = false; prefs.ishaAuth = ISHA_RED; prefs.maghribEndsWhite = false; prefs.ramadanDelay = false; back()
+        }
+        ui.caption(col, "Fajr is not changed by these. Choose it on the Prayer times page.")
+    }
+
+    private fun fajr(col: LinearLayout) {
+        ui.header(col, "Fajr", backAction())
+        val c = ui.card(col)
+        for (m in Method.values()) ui.choiceRow(c, m.label, prefs.fajrAuth == m) { prefs.fajrAuth = m; back() }
+    }
+
+    private fun isha(col: LinearLayout) {
+        ui.header(col, "Isha", backAction())
+        ui.section(col, "By twilight")
+        val c = ui.card(col)
+        ui.choiceRow(c, "Red twilight", prefs.ishaAuth == ISHA_RED, "Shafi'i, Maliki, Hanbali") { prefs.ishaAuth = ISHA_RED; back() }
+        ui.choiceRow(c, "White twilight (Hanafi)", prefs.ishaAuth == ISHA_WHITE, "Imam Abu Hanifa") { prefs.ishaAuth = ISHA_WHITE; back() }
+        ui.section(col, "By authority")
+        val c2 = ui.card(col)
+        for (m in Method.values()) {
+            val note = if (m.ishaMinutes > 0) "${m.ishaMinutes} min after Maghrib. Maghrib's own time ends earlier" else null
+            ui.choiceRow(c2, m.label, prefs.ishaAuth == m.name, note) { prefs.ishaAuth = m.name; back() }
+        }
+    }
+
+    private fun fineTune(col: LinearLayout) {
+        ui.header(col, "Fine-tune times", backAction())
+        val c = ui.card(col)
+        for ((k, n) in listOf("fajr" to "Fajr", "sunrise" to "Sunrise", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib", "isha" to "Isha")) {
+            ui.stepRow(c, n, prefs.adjust(k), -30, 30, " min", signed = true) { prefs.setAdjust(k, it) }
+        }
+    }
+
+    private fun iqama(col: LinearLayout) {
+        ui.header(col, "Iqama", backAction())
+        val c = ui.card(col)
+        for (k in SALAH_KEYS) ui.stepRow(c, SALAH_NAMES.getValue(k), prefs.iqama(k), 0, 60, " min") { prefs.setIqama(k, it) }
+        ui.caption(col, "Minutes after the adhan.")
+    }
+
+    private fun widget(col: LinearLayout) {
+        ui.header(col, "Widget", backAction())
+        ui.section(col, "Extra times in the row")
+        val c = ui.card(col)
+        val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Maghrib ends", "midnight" to "Midnight", "lastthird" to "Last third")
+        val keys = EXTRA_KEYS.filter { it != "maghribend" || prefs.ishaFixed }
+        val chosen = keys.count { prefs.shows(it) }
+        for (k in keys) {
+            val on = prefs.shows(k)
+            ui.switchRow(c, names.getValue(k), on, enabled = on || chosen < MAX_EXTRAS) { v -> prefs.setShows(k, v); render() }
+        }
+        ui.caption(col, "Up to $MAX_EXTRAS extra times fit in the widget. Today and the month view show every time.")
+        ui.section(col, "Layout")
+        val c2 = ui.card(col)
+        ui.segRow(c2, "Timeline", listOf("Single", "Stages"), prefs.timeline) { prefs.timeline = it }
+        ui.switchRow(c2, "Fasting box", prefs.showFasting, "Time till iftar, or until suhoor ends") { prefs.showFasting = it }
+        ui.segRow(c2, "Clock size", listOf("S", "M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it }
+        ui.segRow(c2, "Text size", listOf("S", "M", "L", "XL"), prefs.textSize) { prefs.textSize = it }
+        ui.navRow(c2, "Font", FONT_NAMES[prefs.font]) { open("font") }
+        ui.section(col, "Shading and colour")
+        val c3 = ui.card(col)
+        ui.segRow(c3, "Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it }
+        ui.sliderRow(c3, "Times row shade", prefs.stripShade) { prefs.stripShade = it }
+        ui.sliderRow(c3, "Bar shade", prefs.barShade) { prefs.barShade = it }
+        ui.colorRow(c3, "Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it }
+    }
+
+    private fun font(col: LinearLayout) {
+        ui.header(col, "Font", backAction())
+        val c = ui.card(col)
+        FONT_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.font == i) { prefs.font = i; back() } }
+    }
+
+    private fun calendar(col: LinearLayout) {
+        ui.header(col, "Calendar", backAction())
+        val c = ui.card(col)
+        ui.stepRow(c, "Hijri adjustment", prefs.hijriAdjust, -2, 2, " d", "Applies to the widget, calendar, timetable and Ramadan", signed = true) { prefs.hijriAdjust = it }
+        ui.segRow(c, "Main date", listOf("Hijri", "Gregorian"), if (prefs.calendarHijriFirst) 0 else 1, "Also switchable with \u21C5 on the calendar") { prefs.calendarHijriFirst = it == 0 }
+    }
+
+    private fun weather(col: LinearLayout) {
+        ui.header(col, "Weather", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "Forecast source", MODEL_NAMES[prefs.forecastModel]) { open("model") }
+        ui.segRow(c, "Temperature", listOf("\u00B0C", "\u00B0F"), if (prefs.celsius) 0 else 1) { prefs.celsius = it == 0; prefs.wxAt = 0L }
+    }
+
+    private fun model(col: LinearLayout) {
+        ui.header(col, "Forecast source", backAction())
+        val c = ui.card(col)
+        val notes = listOf("Open-Meteo's own blend of the best models for your area", "European Centre (ECMWF)", "US National Weather Service (NOAA)", "German Weather Service (DWD)")
+        MODEL_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.forecastModel == i, notes[i]) { prefs.forecastModel = i; prefs.wxAt = 0L; back() } }
+    }
+
+    private fun appearance(col: LinearLayout) {
+        ui.header(col, "Appearance", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "Theme", THEME_NAMES[prefs.theme]) { open("theme") }
+    }
+
+    private fun theme(col: LinearLayout) {
+        ui.header(col, "Theme", backAction())
+        val c = ui.card(col)
+        THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.theme == i) { prefs.theme = i; back() } }
+    }
+
+    private fun about(col: LinearLayout) {
+        ui.header(col, "About", backAction())
+        val c = ui.card(col)
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("")
+        ui.navRow(c, "Version", v ?: "") {}
+        ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo. The red and white twilight settings use provisional values until checked against a scholarly reference.")
+    }
+
+    private fun notifications(col: LinearLayout) {
+        ui.header(col, "Notifications", backAction())
+        val c = ui.card(col)
+        ui.switchRow(c, "Notifications", prefs.notifyOn) { v ->
+            prefs.notifyOn = v
+            if (v && android.os.Build.VERSION.SDK_INT >= 33 && !Alerts.canNotify(this)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+            render()
+        }
+        if (!prefs.notifyOn) { ui.caption(col, "Off. Nothing will sound or appear."); return }
+        ui.section(col, "At each adhan")
+        val a = ui.card(col)
+        for (k in SALAH_KEYS) ui.segRow(a, SALAH_NAMES.getValue(k), listOf("Adhan", "Tone", "Off"), prefs.alertMode(k)) { prefs.setAlertMode(k, it) }
+        ui.caption(col, "Adhan uses your phone's alarm sound for now, until a recorded adhan is added.")
+        ui.section(col, "Reminders")
+        val r = ui.card(col)
+        ui.stepRow(r, "Before iqama", prefs.iqamaReminder, 0, 30, " min", step = 5, zero = "Off") { prefs.iqamaReminder = it }
+        ui.stepRow(r, "Before Jumu'ah", prefs.jumuahReminder, 0, 120, " min", step = 15, zero = "Off") { prefs.jumuahReminder = it }
+        ui.switchRow(r, "Surah al-Kahf on Friday", prefs.kahfReminder, "A reminder at Duha time") { prefs.kahfReminder = it }
+        ui.section(col, "Night")
+        val n = ui.card(col)
+        ui.switchRow(n, "Tahajjud", prefs.tahajjud, "At the start of the last third of the night") { prefs.tahajjud = it; render() }
+        if (prefs.tahajjud) ui.stepRow(n, "Later by", prefs.tahajjudOffset, 0, 120, " min", step = 10, zero = "On time") { prefs.tahajjudOffset = it }
+        val sys = ui.card(col, Tok.GAP)
+        ui.navRow(sys, "Sounds and channels", caption = "Change each sound in the phone's own settings") {
+            Alerts.channels(this)
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+    }
+
+    private fun silent(col: LinearLayout) {
+        ui.header(col, "Silent at iqama", backAction())
+        val c = ui.card(col)
+        ui.switchRow(c, "Silent at iqama", prefs.silentAtIqama, "The phone goes silent at each iqama, then back to how it was") { prefs.silentAtIqama = it; render() }
+        if (!prefs.silentAtIqama) return
+        ui.stepRow(c, "For", prefs.silentMinutes, 5, 90, " min", step = 5) { prefs.silentMinutes = it }
+        if (!Alerts.canSilence(this)) {
+            val p = ui.card(col, Tok.GAP)
+            ui.navRow(p, "Allow full silence", caption = "Without Do Not Disturb access the phone switches to vibrate instead") {
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+            }
+        }
+    }
+
+    private fun backup(col: LinearLayout) {
+        ui.header(col, "Backup and timetable", backAction())
+        val c = ui.card(col)
+        ui.navRow(c, "Save settings to a file", caption = "Every setting, to restore later or share with a friend") {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "Salah settings.json"), 21)
+        }
+        ui.navRow(c, "Restore settings from a file") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 22)
+        }
+        val t = ui.card(col, Tok.GAP)
+        ui.navRow(t, "This month's timetable as PDF") {
+            val m = java.time.YearMonth.now()
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                .putExtra(Intent.EXTRA_TITLE, "Prayer times ${m.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${m.year}.pdf"), 23)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val msg = when (requestCode) {
+            21 -> if (runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(prefs.export().toByteArray()) } }.isSuccess) "Settings saved" else "Couldn't save"
+            22 -> {
+                val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                if (text != null && prefs.importJson(text)) { render(); "Settings restored" } else "That file isn't a settings backup"
+            }
+            23 -> {
+                val m = java.time.YearMonth.now()
+                if (runCatching { contentResolver.openOutputStream(uri)!!.use { Timetable.pdf(this, prefs, m.year, m.monthValue, it) } }.isSuccess) "Timetable saved" else "Couldn't save"
+            }
+            else -> return
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun usePhoneLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7)
-            return
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7); return
         }
         val lm = getSystemService(LocationManager::class.java)
-        val loc = runCatching {
-            lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
-        }.getOrNull()
-        if (loc == null) {
-            Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show()
-            return
-        }
+        val loc = runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull()
+        if (loc == null) { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
         prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
         render()
     }

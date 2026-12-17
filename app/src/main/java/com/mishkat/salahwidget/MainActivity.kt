@@ -1,0 +1,776 @@
+package com.mishkat.salahwidget
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.Toast
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+/**
+ * The app: Prayers (Today, the month, Prepare), Calendar, Weather and Qibla, with Settings behind the gear.
+ * Every screen is built from [Ui], so sizes, colours and controls match everywhere.
+ */
+class MainActivity : Activity(), SensorEventListener {
+    private lateinit var ui: Ui
+    private lateinit var prefs: Prefs
+    private var tab = "prayers"
+    private var sub: String? = null          // month, prepare, compare
+    private var day = 0L                     // the day Today shows
+    private var month: YearMonth = YearMonth.now()
+    private var calOffset = 0
+    private var setupStep = 0                // 0 = done
+    private var qibla: QiblaView? = null
+    private var mosques: List<Triple<String, Double, Double>>? = null
+    private var mosquesFrom: Location? = null
+
+    private val en = Locale.ENGLISH
+    private val zone get() = ZoneId.systemDefault()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        day = PrayerCalc.today(System.currentTimeMillis())
+        if (!prefs.setupDone) setupStep = 1
+        handle(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+        render()
+    }
+
+    private fun handle(i: Intent?) {
+        when (val t = i?.getStringExtra("tab")) {
+            null -> {}
+            "prepare" -> { tab = "prayers"; sub = "prepare" }
+            else -> { tab = t; sub = null }
+        }
+        i?.removeExtra("tab")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+        Alerts.schedule(applicationContext)
+        if (Prefs(this).travelMode) travelCheck()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopCompass()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            setupStep > 1 -> { setupStep--; render() }
+            sub != null -> { sub = null; render() }
+            tab != "prayers" -> { tab = "prayers"; render() }
+            else -> super.onBackPressed()
+        }
+    }
+
+    // ---------------------------------------------------------------- frame
+
+    private fun render() {
+        ui = Ui(this); prefs = ui.prefs
+        ui.applyWindow()
+        stopCompass()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ui.p.bg) }
+        val content = FrameLayout(this)
+        root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        if (setupStep > 0) { setup(content); return }
+        root.addView(View(this).apply { setBackgroundColor(ui.p.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        root.addView(tabBar())
+        when (tab) {
+            "calendar" -> calendar(content)
+            "weather" -> if (sub == "compare") compare(content) else weather(content)
+            "qibla" -> qiblaPage(content)
+            else -> when (sub) {
+                "month" -> monthView(content)
+                "prepare" -> prepare(content)
+                else -> today(content)
+            }
+        }
+    }
+
+    private fun tabBar(): View {
+        val bar = ui.horizontal().apply { setPadding(ui.px(8), ui.px(8), ui.px(8), ui.px(10)) }
+        for ((key, label) in listOf("prayers" to "Prayers", "calendar" to "Calendar", "weather" to "Weather", "qibla" to "Qibla")) {
+            val on = tab == key
+            val t = ui.text(label, Tok.LABEL, if (on) ui.p.text else ui.p.muted, medium = on).apply {
+                gravity = Gravity.CENTER
+                if (on) background = ui.round(ui.p.plate, 18f)
+                setOnClickListener { tab = key; sub = null; if (key == "prayers") day = PrayerCalc.today(System.currentTimeMillis()); render() }
+            }
+            bar.addView(t, LinearLayout.LayoutParams(0, ui.px(Tok.BUTTON), 1f).apply { marginStart = ui.px(4); marginEnd = ui.px(4) })
+        }
+        return bar
+    }
+
+    private fun gear() = ui.gear { startActivity(Intent(this, SettingsActivity::class.java)) }
+
+    private fun hijriText(ed: Long): String {
+        val h = PrayerCalc.hijri(ed, prefs)
+        return "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}"
+    }
+
+    // ---------------------------------------------------------------- Today
+
+    private fun today(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        val now = System.currentTimeMillis()
+        val todayEd = PrayerCalc.today(now)
+        val date = LocalDate.ofEpochDay(day)
+        val title = when (day) { todayEd -> "Today"; todayEd + 1 -> "Tomorrow"; todayEd - 1 -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", en)) }
+        ui.header(col, title, null,
+            ui.roundButton("\u2039", "Previous day") { day--; render() },
+            ui.roundButton("\u203A", "Next day") { day++; render() },
+            gear())
+        ui.subtitle(col, date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", en)) + " · " + hijriText(day) + " · " + prefs.place)
+
+        val pts = PrayerCalc.allOfDay(day, prefs)
+        val current = if (day == todayEd) pts.lastOrNull { it.at <= now } else null
+        val card = ui.card(col)
+        ui.tableRow(card, listOf("", "Adhan", "Iqama"), 0, Tok.BODY, header = true).also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1.4f } }
+        for (p in pts) {
+            val iq = if (p.salah) Fmt.time(this, p.at + prefs.iqama(p.key) * 60_000L) else ""
+            ui.tableRow(card, listOf(p.name, Fmt.time(this, p.at), iq), 0, Tok.BODY, plate = p == current, dim = !p.salah, dimFrom = 2)
+                .also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1.4f } }
+        }
+        if (day != todayEd) ui.accentLink(col, "Back to today") { day = todayEd; render() }
+        ui.accentLink(col, "Prepare for the next prayer") { sub = "prepare"; render() }
+        ui.accentLink(col, "Whole month") { month = YearMonth.from(date); sub = "month"; render() }
+    }
+
+    // ---------------------------------------------------------------- Month
+
+    private fun monthView(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, month.format(DateTimeFormatter.ofPattern("MMMM yyyy", en)), { sub = null; render() },
+            ui.roundButton("\u2039", "Previous month") { month = month.minusMonths(1); render() },
+            ui.roundButton("\u203A", "Next month") { month = month.plusMonths(1); render() },
+            gear())
+        val wide = resources.configuration.screenWidthDp >= 600
+        val keys = if (wide) listOfNotNull("fajr", "sunrise", "duha", "dhuhr", "asr", "maghrib", if (prefs.ishaFixed) "maghribend" else null, "isha", "midnight", "lastthird")
+                   else listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
+        val names = mapOf("fajr" to "Fajr", "sunrise" to "Sunrise", "duha" to "Duha", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib",
+            "maghribend" to "Mgh ends", "isha" to "Isha", "midnight" to "Midnight", "lastthird" to "Last \u2153")
+        val card = ui.card(col)
+        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, 50, Tok.LABEL, header = true)
+        val todayEd = PrayerCalc.today(System.currentTimeMillis())
+        for (d in 1..month.lengthOfMonth()) {
+            val ed = month.atDay(d).toEpochDay()
+            val h = PrayerCalc.hijri(ed, prefs)
+            if (d == 1 || h.first == 1) ui.tableLabel(card, (if (h.first == 1) "1 " else "") + "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
+            val all = PrayerCalc.allOfDay(ed, prefs).associateBy { it.key }
+            val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en))
+            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, 50, Tok.LABEL, plate = ed == todayEd)
+        }
+        ui.accentLink(col, "Save as PDF") {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                .putExtra(Intent.EXTRA_TITLE, "Prayer times ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy", en))}.pdf"), REQ_PDF)
+        }
+    }
+
+    // ---------------------------------------------------------------- Prepare
+
+    private fun prepare(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        val now = System.currentTimeMillis()
+        val ed = PrayerCalc.today(now)
+        val salahs = (ed..ed + 1).flatMap { PrayerCalc.dayTimes(it, prefs) }.filter { it.salah }
+        // Between an adhan and its iqama, prepare for that one; otherwise for the next
+        val p = salahs.firstOrNull { now < it.at + prefs.iqama(it.key) * 60_000L } ?: salahs.last()
+        val iq = p.at + prefs.iqama(p.key) * 60_000L
+        ui.header(col, p.name, { sub = null; render() }, gear())
+        ui.subtitle(col, if (now < p.at) "Next prayer" else "Adhan has been called")
+
+        val c = ui.card(col)
+        ui.tableRow(c, listOf("Adhan", Fmt.time(this, p.at)), 120, Tok.BODY)
+        ui.tableRow(c, listOf("Iqama", Fmt.time(this, iq)), 120, Tok.BODY)
+        val target = if (now < p.at) p.at else iq
+        val cdRow = ui.horizontal().apply { minimumHeight = ui.px(Tok.LIST_ROW); setPadding(ui.px(10), 0, ui.px(10), 0) }
+        cdRow.addView(ui.text(if (now < p.at) "Adhan in" else "Iqama in"), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cdRow.addView(Chronometer(this).apply {
+            base = SystemClock.elapsedRealtime() + (target - now); isCountDown = true
+            textSize = Tok.BODY; setTextColor(ui.p.accent); start()
+        })
+        c.addView(cdRow, ui.lp())
+
+        ui.section(col, "Sunnah prayers")
+        val s = ui.card(col)
+        val sunnah = when (p.key) {
+            "fajr" -> "2 rak'ahs before"
+            "dhuhr" -> if (p.name == "Jumu'ah") "4 before, and 4 or 2 after" else "4 before, 2 after"
+            "asr" -> "4 before (not emphasised)"
+            "maghrib" -> "2 after"
+            else -> "2 after, then Witr"
+        }
+        ui.tableRow(s, listOf(sunnah), 0, Tok.BODY).also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f } }
+
+        ui.section(col, "Reminder")
+        val r = ui.card(col)
+        for (m in listOf(5, 10)) {
+            val at = iq - m * 60_000L
+            if (at > now) ui.navRow(r, "Remind me $m min before iqama", Fmt.time(this, at)) {
+                askNotify()
+                Alerts.once(applicationContext, at, "Iqama in $m min", "${p.name} iqama at ${Fmt.time(this, iq)}")
+                Toast.makeText(this, "Reminder set for ${Fmt.time(this, at)}", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (r.childCount == 0) ui.navRow(r, "Too close to iqama for a reminder") {}
+
+        ui.section(col, "Mosques nearby")
+        val m = ui.card(col)
+        val list = mosques
+        when {
+            list == null -> { ui.navRow(m, "Finding mosques\u2026") {}; loadMosques() }
+            list.isEmpty() -> ui.navRow(m, "None found within 3 km") {}
+            else -> {
+                val here = mosquesFrom
+                for ((name, lat, lng) in list.take(8)) {
+                    val dist = FloatArray(1)
+                    if (here != null) Location.distanceBetween(here.latitude, here.longitude, lat, lng, dist)
+                    val metres = dist[0].roundToInt()
+                    val walk = (metres / 80.0).roundToInt().coerceAtLeast(1)
+                    val far = if (metres >= 1000) "%.1f km".format(metres / 1000.0) else "$metres m"
+                    ui.navRow(m, name, caption = "$far · $walk min walk") {
+                        val nav = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=w"))
+                        runCatching { startActivity(nav) }.onFailure {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(name)})")))
+                        }
+                    }
+                }
+            }
+        }
+        ui.accentLink(col, "Open mosques in Maps") {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${prefs.lat},${prefs.lng}?q=mosque"))) }
+        }
+        ui.caption(col, "Mosque locations from OpenStreetMap. Sunnah wording to be reviewed.")
+    }
+
+    private fun here(): Location {
+        val granted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val lm = getSystemService(LocationManager::class.java)
+        val last = if (granted) runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull() else null
+        return last ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }
+    }
+
+    private fun loadMosques() {
+        val from = here()
+        Thread {
+            val q = "[out:json][timeout:20];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:3000,${from.latitude},${from.longitude});" +
+                "way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:3000,${from.latitude},${from.longitude}););out center 60;"
+            val body = Weather.get("https://overpass-api.de/api/interpreter?data=" + Uri.encode(q))
+            val found = ArrayList<Triple<String, Double, Double>>()
+            runCatching {
+                val els = JSONObject(body!!).getJSONArray("elements")
+                for (i in 0 until els.length()) {
+                    val e = els.getJSONObject(i)
+                    val c = e.optJSONObject("center")
+                    val lat = c?.optDouble("lat") ?: e.optDouble("lat")
+                    val lng = c?.optDouble("lon") ?: e.optDouble("lon")
+                    if (lat.isNaN() || lng.isNaN()) continue
+                    val tags = e.optJSONObject("tags")
+                    val name = tags?.optString("name:en")?.takeIf { it.isNotBlank() } ?: tags?.optString("name")?.takeIf { it.isNotBlank() } ?: "Mosque"
+                    found += Triple(name, lat, lng)
+                }
+            }
+            val d = FloatArray(1)
+            val sorted = found.sortedBy { Location.distanceBetween(from.latitude, from.longitude, it.second, it.third, d); d[0] }
+            runOnUiThread {
+                mosquesFrom = from
+                mosques = if (body == null) emptyList() else sorted
+                if (tab == "prayers" && sub == "prepare") render()
+            }
+        }.start()
+    }
+
+    // ---------------------------------------------------------------- Calendar
+
+    private fun hijriStart(ed: Long): Long = ed - (PrayerCalc.hijri(ed, prefs).first - 1)
+    private fun nextHijri(start: Long): Long = if (PrayerCalc.hijri(start + 29, prefs).first == 1) start + 29 else start + 30
+
+    private fun calendar(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, "Calendar", null,
+            ui.roundButton("\u2039", "Previous month") { calOffset--; render() },
+            ui.pill("Today") { calOffset = 0; render() },
+            ui.roundButton("\u203A", "Next month") { calOffset++; render() },
+            gear())
+        val wide = resources.configuration.screenWidthDp >= 600
+        val count = if (wide) 4 else 2
+        val todayEd = PrayerCalc.today(System.currentTimeMillis())
+        val months = ArrayList<List<Long>>()
+        if (prefs.calendarHijriFirst) {
+            var s = hijriStart(todayEd)
+            repeat(abs(calOffset)) { s = if (calOffset > 0) nextHijri(s) else hijriStart(s - 1) }
+            repeat(count) { val e = nextHijri(s); months += (s until e).toList(); s = e }
+        } else {
+            val base = YearMonth.now().plusMonths(calOffset.toLong())
+            repeat(count) { i -> val m = base.plusMonths(i.toLong()); months += (1..m.lengthOfMonth()).map { m.atDay(it).toEpochDay() } }
+        }
+        var row: LinearLayout? = null
+        months.forEachIndexed { i, days ->
+            val block = monthBlock(days, todayEd, i == 0)
+            if (wide) {
+                if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP }; col.addView(row, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) }) }
+                row!!.addView(block, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 1) marginStart = ui.px(Tok.GAP) })
+            } else col.addView(block, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) })
+        }
+    }
+
+    private fun monthBlock(days: List<Long>, todayEd: Long, first: Boolean): LinearLayout {
+        val hijriFirst = prefs.calendarHijriFirst
+        val block = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
+        val h0 = PrayerCalc.hijri(days.first(), prefs)
+        val g0 = LocalDate.ofEpochDay(days.first()); val g1 = LocalDate.ofEpochDay(days.last())
+        val hijriName = "${PrayerCalc.HIJRI_MONTHS[h0.second]} ${h0.third}"
+        val gregName = g0.format(DateTimeFormatter.ofPattern("MMMM yyyy", en))
+        val gregRange = if (g0.month == g1.month) gregName else g0.format(DateTimeFormatter.ofPattern("MMM", en)) + " – " + g1.format(DateTimeFormatter.ofPattern("MMM yyyy", en))
+        val hLast = PrayerCalc.hijri(days.last(), prefs)
+        val hijriRange = if (h0.second == hLast.second) hijriName else "${PrayerCalc.HIJRI_MONTHS[h0.second]} – ${PrayerCalc.HIJRI_MONTHS[hLast.second]} ${hLast.third}"
+
+        val titleRow = ui.horizontal().apply { minimumHeight = ui.px(Tok.BUTTON) }
+        val titles = ui.vertical()
+        titles.addView(ui.text(if (hijriFirst) hijriName else gregName, 17f, medium = true), ui.lp())
+        titles.addView(ui.text(if (hijriFirst) gregRange else hijriRange, Tok.CAPTION, ui.p.muted).apply { setPadding(0, ui.px(3), 0, 0) }, ui.lp())
+        titleRow.addView(titles, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (first) titleRow.addView(ui.roundButton("\u21C5", "Swap Hijri and Gregorian") {
+            prefs.calendarHijriFirst = !prefs.calendarHijriFirst; calOffset = 0; render()
+        })
+        block.addView(titleRow, ui.lp())
+
+        val week = ui.horizontal().apply { setPadding(0, ui.px(10), 0, ui.px(4)) }
+        for (w in listOf("S", "M", "T", "W", "T", "F", "S"))
+            week.addView(ui.text(w, Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        block.addView(week, ui.lp())
+
+        val lead = LocalDate.ofEpochDay(days.first()).dayOfWeek.value % 7
+        val cells: List<Long?> = List<Long?>(lead) { null } + days
+        for (r in 0 until (cells.size + 6) / 7) {
+            val line = ui.horizontal()
+            for (c in 0 until 7) {
+                val ed = cells.getOrNull(r * 7 + c)
+                line.addView(if (ed == null) View(this) else dayCell(ed, todayEd, hijriFirst), ui.lp(0, ui.px(52), 1f))
+            }
+            block.addView(line, ui.lp())
+        }
+        val key = if (hijriFirst) IslamicDates.legend(h0.second) else days.mapNotNull { ed ->
+            val h = PrayerCalc.hijri(ed, prefs)
+            IslamicDates.label(h.second, h.first)?.let { l -> l to "${LocalDate.ofEpochDay(ed).dayOfMonth} · ${l.substringBefore(" (")}" }
+        }.distinctBy { it.first }.map { it.second }
+        for (l in key) block.addView(ui.text(l, Tok.CAPTION, ui.p.muted).apply { setPadding(0, ui.px(6), 0, 0) }, ui.lp())
+        return block
+    }
+
+    private fun dayCell(ed: Long, todayEd: Long, hijriFirst: Boolean): View {
+        val h = PrayerCalc.hijri(ed, prefs)
+        val g = LocalDate.ofEpochDay(ed).dayOfMonth
+        val event = IslamicDates.label(h.second, h.first) != null
+        val cell = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.px(6), 0, ui.px(4)) }
+        if (ed == todayEd) cell.background = ui.round(ui.p.plate, Tok.PLATE)
+        cell.addView(ui.text((if (hijriFirst) h.first else g).toString(), Tok.BODY, if (event) ui.p.accent else ui.p.text, medium = event).apply { gravity = Gravity.CENTER }, ui.lp())
+        // The white-days line sits between the two numbers, clear of both
+        val bar = View(this).apply { background = ui.round(ui.p.text, 1f); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 0.85f else 0f }
+        cell.addView(bar, LinearLayout.LayoutParams(ui.px(14), ui.px(2)).apply { topMargin = ui.px(3); bottomMargin = ui.px(3) })
+        cell.addView(ui.text((if (hijriFirst) g else h.first).toString(), Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp())
+        return cell
+    }
+
+    // ---------------------------------------------------------------- Weather
+
+    private fun wxKey(extra: String) = "${prefs.lat},${prefs.lng},${prefs.forecastModel},${prefs.celsius},$extra"
+
+    private fun weather(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, "Weather", null, ui.roundButton("\u21BB", "Refresh") { cache.remove(wxKey("main")); render() }, gear())
+        ui.subtitle(col, prefs.place + " · " + MODEL_NAMES[prefs.forecastModel])
+        val unit = if (prefs.celsius) "celsius" else "fahrenheit"
+        val wind = if (prefs.celsius) "kmh" else "mph"
+        val url = String.format(Locale.US,
+            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
+            "&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
+            "&timezone=auto&forecast_days=7&temperature_unit=%s&wind_speed_unit=%s%s", prefs.lat, prefs.lng, unit, wind, Weather.modelParam(prefs))
+        val o = fetched(wxKey("main"), url) ?: run { ui.caption(col, "Loading\u2026"); return }
+        if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast. Check the connection and tap refresh."); return }
+
+        val cur = o.getJSONObject("current")
+        val daily = o.getJSONObject("daily")
+        fun num(v: Double) = if (v.isNaN()) "\u2013" else v.roundToInt().toString()
+        fun dArr(k: String, i: Int) = daily.optJSONArray(k)?.optDouble(i) ?: Double.NaN
+
+        val hero = ui.horizontal().apply { gravity = Gravity.BOTTOM; setPadding(ui.px(4), ui.px(4), 0, ui.px(4)) }
+        hero.addView(ui.text(num(cur.optDouble("temperature_2m")) + "\u00B0", Tok.HERO))
+        val side = ui.vertical().apply { setPadding(ui.px(14), 0, 0, ui.px(8)) }
+        side.addView(ui.text(Weather.word(cur.optInt("weather_code")), Tok.BODY), ui.lp())
+        side.addView(ui.text("H ${num(dArr("temperature_2m_max", 0))}\u00B0  L ${num(dArr("temperature_2m_min", 0))}\u00B0 · Feels ${num(cur.optDouble("apparent_temperature"))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
+        hero.addView(side)
+        col.addView(hero, ui.lp())
+
+        fun clock(iso: String?): String = runCatching { java.time.LocalDateTime.parse(iso).atZone(zone).toInstant().toEpochMilli().let { Fmt.time(this, it) } }.getOrDefault("\u2013")
+        val tiles = listOf(
+            "Humidity" to num(cur.optDouble("relative_humidity_2m")) + "%",
+            "Wind" to num(cur.optDouble("wind_speed_10m")) + if (prefs.celsius) " km/h" else " mph",
+            "UV" to num(dArr("uv_index_max", 0)),
+            "Sunrise" to clock(daily.optJSONArray("sunrise")?.optString(0)),
+            "Sunset" to clock(daily.optJSONArray("sunset")?.optString(0)),
+            "Rain" to num(dArr("precipitation_probability_max", 0)) + "%")
+        for (r in 0 until 2) {
+            val line = ui.horizontal().apply { setPadding(0, ui.px(if (r == 0) 6 else Tok.GAP / 2), 0, 0) }
+            for (c in 0 until 3) {
+                val (label, value) = tiles[r * 3 + c]
+                val t = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(12)) }
+                t.addView(ui.text(label, Tok.CAPTION, ui.p.muted), ui.lp())
+                t.addView(ui.text(value, Tok.BODY).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
+                line.addView(t, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (c > 0) marginStart = ui.px(Tok.GAP / 2) })
+            }
+            col.addView(line, ui.lp())
+        }
+
+        ui.section(col, "Next 24 hours")
+        val hourly = o.getJSONObject("hourly")
+        val times = hourly.getJSONArray("time")
+        val nowMs = System.currentTimeMillis()
+        val strip = ui.horizontal().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(8), ui.px(10), ui.px(8), ui.px(10)) }
+        var shown = 0
+        for (i in 0 until times.length()) {
+            val t = runCatching { java.time.LocalDateTime.parse(times.getString(i)).atZone(zone).toInstant().toEpochMilli() }.getOrNull() ?: continue
+            if (t < nowMs - 3_600_000L || shown >= 24) continue
+            shown++
+            val c = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(ui.px(8), 0, ui.px(8), 0) }
+            c.addView(ui.text(if (shown == 1) "Now" else Instant.ofEpochMilli(t).atZone(zone).hour.toString(), Tok.CAPTION, ui.p.muted))
+            c.addView(ui.text(num(hourly.getJSONArray("temperature_2m").optDouble(i)) + "\u00B0", Tok.BODY).apply { setPadding(0, ui.px(6), 0, ui.px(6)) })
+            val rain = hourly.optJSONArray("precipitation_probability")?.optDouble(i) ?: Double.NaN
+            c.addView(ui.text(if (rain.isNaN() || rain < 10) " " else "${rain.roundToInt()}%", Tok.CAPTION, ui.p.accent))
+            strip.addView(c)
+        }
+        col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }, ui.lp())
+
+        ui.section(col, "7 days")
+        val week = ui.card(col)
+        val maxs = (0 until 7).map { dArr("temperature_2m_max", it) }.filter { !it.isNaN() }
+        val mins = (0 until 7).map { dArr("temperature_2m_min", it) }.filter { !it.isNaN() }
+        val lo = mins.minOrNull() ?: 0.0; val hi = maxs.maxOrNull() ?: 1.0
+        val dates = daily.getJSONArray("time")
+        for (i in 0 until dates.length()) {
+            val r = ui.horizontal().apply { minimumHeight = ui.px(Tok.LIST_ROW) }
+            val name = if (i == 0) "Today" else LocalDate.parse(dates.getString(i)).format(DateTimeFormatter.ofPattern("EEE", en))
+            r.addView(ui.text(name), ui.lp(ui.px(58), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(ui.text(Weather.word(daily.getJSONArray("weather_code").optInt(i)), Tok.LABEL, ui.p.muted), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(ui.text(num(dArr("temperature_2m_min", i)) + "\u00B0", Tok.BODY, ui.p.muted).apply { gravity = Gravity.END }, ui.lp(ui.px(36), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(RangeBar(this, ui.p, lo, hi, dArr("temperature_2m_min", i), dArr("temperature_2m_max", i)), LinearLayout.LayoutParams(ui.px(72), ui.px(6)).apply { marginStart = ui.px(8); marginEnd = ui.px(8) })
+            r.addView(ui.text(num(dArr("temperature_2m_max", i)) + "\u00B0").apply { gravity = Gravity.END }, ui.lp(ui.px(32), ViewGroup.LayoutParams.WRAP_CONTENT))
+            week.addView(r, ui.lp())
+        }
+        ui.accentLink(col, "Compare forecasts") { sub = "compare"; render() }
+        ui.caption(col, "Forecast from Open-Meteo.")
+    }
+
+    private fun compare(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, "Compare forecasts", { sub = null; render() }, gear())
+        ui.subtitle(col, "Each model's own high and low, as published")
+        val unit = if (prefs.celsius) "celsius" else "fahrenheit"
+        val models = listOf("ecmwf_ifs025" to "ECMWF", "gfs_seamless" to "GFS", "icon_seamless" to "ICON")
+        val url = String.format(Locale.US,
+            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7&temperature_unit=%s&models=%s",
+            prefs.lat, prefs.lng, unit, models.joinToString(",") { it.first })
+        val o = fetched(wxKey("compare"), url) ?: run { ui.caption(col, "Loading\u2026"); return }
+        if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast."); return }
+        val daily = o.getJSONObject("daily")
+        val card = ui.card(col)
+        ui.tableRow(card, listOf("") + models.map { it.second }, 58, Tok.BODY, header = true)
+        val dates = daily.getJSONArray("time")
+        for (i in 0 until dates.length()) {
+            val name = if (i == 0) "Today" else LocalDate.parse(dates.getString(i)).format(DateTimeFormatter.ofPattern("EEE", en))
+            val cells = models.map { (k, _) ->
+                val h = daily.optJSONArray("temperature_2m_max_$k")?.optDouble(i) ?: Double.NaN
+                val l = daily.optJSONArray("temperature_2m_min_$k")?.optDouble(i) ?: Double.NaN
+                if (h.isNaN() || l.isNaN()) "\u2013" else "${h.roundToInt()}\u00B0 / ${l.roundToInt()}\u00B0"
+            }
+            ui.tableRow(card, listOf(name) + cells, 58, Tok.BODY)
+        }
+        ui.caption(col, "Nothing is averaged in the app. Best match, the default source, is Open-Meteo's own blend.")
+    }
+
+    /** JSON from the cache, or null while it loads (then the page redraws). An empty object means it failed. */
+    private fun fetched(key: String, url: String): JSONObject? {
+        cache[key]?.let { (at, o) -> if (System.currentTimeMillis() - at < 20 * 60_000L) return o }
+        if (key in loading) return null
+        loading += key
+        Thread {
+            val body = Weather.get(url)
+            val o = body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+            runOnUiThread {
+                loading -= key
+                cache[key] = (if (o.length() == 0) 0L else System.currentTimeMillis()) to o
+                if (tab == "weather") render()
+            }
+        }.start()
+        return null
+    }
+
+    // ---------------------------------------------------------------- Qibla
+
+    private fun qiblaPage(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, "Qibla", null, gear())
+        val lat = Math.toRadians(prefs.lat); val lng = Math.toRadians(prefs.lng)
+        val kLat = Math.toRadians(21.4225); val kLng = Math.toRadians(39.8262)
+        val bearing = ((Math.toDegrees(atan2(sin(kLng - lng), cos(lat) * tan(kLat) - sin(lat) * cos(kLng - lng))) + 360) % 360).toFloat()
+        val dist = FloatArray(1)
+        Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, dist)
+        ui.subtitle(col, "${bearing.roundToInt()}\u00B0 from north · ${"%,d".format((dist[0] / 1000).roundToInt())} km to the Kaaba")
+        val v = QiblaView(this, ui.p, bearing)
+        qibla = v
+        col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(320)).apply { topMargin = ui.px(8) })
+        val sm = getSystemService(SensorManager::class.java)
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensor == null) ui.caption(col, "This phone has no compass sensor. Use the bearing above.")
+        else {
+            sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+            ui.caption(col, "Hold the phone flat, away from metal and magnets. If the arrow drifts, move the phone in a figure of eight.")
+        }
+    }
+
+    private fun stopCompass() {
+        if (qibla != null) getSystemService(SensorManager::class.java).unregisterListener(this)
+        qibla = null
+    }
+
+    private val rot = FloatArray(9)
+    private val ori = FloatArray(3)
+    override fun onSensorChanged(e: SensorEvent) {
+        val v = qibla ?: return
+        SensorManager.getRotationMatrixFromVector(rot, e.values)
+        SensorManager.getOrientation(rot, ori)
+        v.setHeading(((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat())
+    }
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+
+    // ---------------------------------------------------------------- First run
+
+    private fun setup(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        when (setupStep) {
+            1 -> {
+                ui.header(col, "Where are you?", null)
+                ui.subtitle(col, "Step 1 of 3. Prayer times are worked out for this place.")
+                val c = ui.card(col)
+                ui.navRow(c, "Use phone location", if (prefs.place == "My location") "\u2713" else "") { phoneLocation() }
+                val c2 = ui.card(col, Tok.GAP)
+                for (city in CITIES) ui.choiceRow(c2, city.name, prefs.place == city.name) {
+                    prefs.place = city.name; prefs.lat = city.lat; prefs.lng = city.lng; prefs.wxAt = 0L; render()
+                }
+                ui.primary(col, "Next") { setupStep = 2; render() }
+            }
+            2 -> {
+                ui.header(col, "How are times worked out?", { onBackPressed() })
+                ui.subtitle(col, "Step 2 of 3. You can change each part later in Settings.")
+                val c = ui.card(col)
+                val uq = prefs.ishaAuth == Method.UMM_AL_QURA.name && !prefs.hanafiAsr
+                ui.choiceRow(c, "Umm al-Qura (official)", uq, "Asr Standard · Isha 90 min after Maghrib") {
+                    prefs.fajrAuth = Method.UMM_AL_QURA; prefs.hanafiAsr = false; prefs.ishaAuth = Method.UMM_AL_QURA.name; prefs.maghribEndsWhite = false; prefs.ramadanDelay = true; render()
+                }
+                ui.choiceRow(c, "Hanafi", prefs.hanafiAsr && prefs.ishaAuth == ISHA_WHITE, "Asr at twice the shadow · Isha at the white twilight") {
+                    prefs.hanafiAsr = true; prefs.ishaAuth = ISHA_WHITE; prefs.maghribEndsWhite = true; prefs.ramadanDelay = false; render()
+                }
+                ui.choiceRow(c, "Shafi'i, Maliki, Hanbali", !prefs.hanafiAsr && prefs.ishaAuth == ISHA_RED, "Asr at equal shadow · Isha at the red twilight") {
+                    prefs.hanafiAsr = false; prefs.ishaAuth = ISHA_RED; prefs.maghribEndsWhite = false; prefs.ramadanDelay = false; render()
+                }
+                ui.primary(col, "Next") { setupStep = 3; render() }
+            }
+            else -> {
+                ui.header(col, "Notifications", { onBackPressed() })
+                ui.subtitle(col, "Step 3 of 3. A short tone at each adhan. Off unless you turn it on.")
+                val c = ui.card(col)
+                ui.switchRow(c, "Notify at each adhan", prefs.notifyOn) { prefs.notifyOn = it; if (it) askNotify() }
+                ui.primary(col, "Done") {
+                    prefs.setupDone = true; setupStep = 0
+                    Alerts.schedule(applicationContext); SalahWidgetProvider.refreshAll(this); render()
+                }
+            }
+        }
+    }
+
+    private fun askNotify() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !Alerts.canNotify(this)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+    }
+
+    private fun phoneLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC); return
+        }
+        val loc = here()
+        if (loc.provider == "prefs") { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
+        prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
+        nameLocation(loc)
+        render()
+    }
+
+    private fun nameLocation(loc: Location) {
+        val app = applicationContext
+        Thread {
+            @Suppress("DEPRECATION")
+            val name = runCatching { Geocoder(app, en).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull()
+            if (name != null) runOnUiThread { Prefs(app).place = name; SalahWidgetProvider.refreshAll(app); render() }
+        }.start()
+    }
+
+    /** Travel mode: if the phone is now more than 25 km from the saved place, move there. */
+    private fun travelCheck() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val loc = here()
+        if (loc.provider == "prefs") return
+        val d = FloatArray(1)
+        Location.distanceBetween(prefs.lat, prefs.lng, loc.latitude, loc.longitude, d)
+        if (d[0] < 25_000) return
+        prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
+        mosques = null; cache.clear()
+        nameLocation(loc)
+        Alerts.schedule(applicationContext); SalahWidgetProvider.refreshAll(this)
+        Toast.makeText(this, "Location updated for travel", Toast.LENGTH_SHORT).show()
+        render()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOC && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) phoneLocation()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode == REQ_PDF && resultCode == RESULT_OK) {
+            val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { Timetable.pdf(this, prefs, month.year, month.monthValue, it) } }.isSuccess
+            Toast.makeText(this, if (ok) "Timetable saved" else "Couldn't save the timetable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    companion object {
+        private const val REQ_LOC = 7
+        private const val REQ_NOTIFY = 8
+        private const val REQ_PDF = 9
+        private val cache = HashMap<String, Pair<Long, JSONObject>>()
+        private val loading = HashSet<String>()
+    }
+}
+
+/** A day's low-to-high range on the week's scale. */
+class RangeBar(context: Context, private val p: Palette, private val lo: Double, private val hi: Double,
+               private val a: Double, private val b: Double) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val r = height / 2f
+        paint.color = p.ctrl
+        c.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), r, r, paint)
+        if (a.isNaN() || b.isNaN() || hi <= lo) return
+        val x0 = ((a - lo) / (hi - lo) * width).toFloat(); val x1 = ((b - lo) / (hi - lo) * width).toFloat()
+        paint.color = p.accent
+        c.drawRoundRect(RectF(x0, 0f, maxOf(x1, x0 + height), height.toFloat()), r, r, paint)
+    }
+}
+
+/** A compass dial that turns with the phone, with the Qibla marked on it. */
+class QiblaView(context: Context, private val p: Palette, private val bearing: Float) : View(context) {
+    private var heading = 0f
+    private var shown = 0f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val d = context.resources.displayMetrics.density
+
+    fun setHeading(h: Float) {
+        // Smooth, taking the short way round
+        var diff = h - shown
+        if (diff > 180) diff -= 360
+        if (diff < -180) diff += 360
+        shown = (shown + diff * 0.2f + 360) % 360
+        heading = h
+        invalidate()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val r = minOf(cx, cy) - 16 * d
+        c.save()
+        c.rotate(-shown, cx, cy)
+        paint.style = Paint.Style.FILL; paint.color = p.card
+        c.drawCircle(cx, cy, r, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = p.line
+        c.drawCircle(cx, cy, r, paint)
+        for (i in 0 until 72) {
+            val long = i % 18 == 0
+            paint.color = if (long) p.muted else p.line
+            paint.strokeWidth = (if (long) 2f else 1f) * d
+            c.save(); c.rotate(i * 5f, cx, cy)
+            c.drawLine(cx, cy - r + 6 * d, cx, cy - r + (if (long) 16 else 10) * d, paint)
+            c.restore()
+        }
+        paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER; paint.textSize = 13 * d * context.resources.configuration.fontScale
+        for ((i, l) in listOf("N", "E", "S", "W").withIndex()) {
+            c.save(); c.rotate(i * 90f, cx, cy)
+            paint.color = if (i == 0) p.accent else p.muted
+            c.drawText(l, cx, cy - r + 32 * d, paint)
+            c.restore()
+        }
+        // Qibla arrow
+        c.save(); c.rotate(bearing, cx, cy)
+        val facing = abs(((bearing - shown + 540) % 360) - 180) < 3
+        paint.color = p.accent
+        paint.strokeWidth = 4 * d; paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
+        c.drawLine(cx, cy, cx, cy - r + 44 * d, paint)
+        paint.style = Paint.Style.FILL
+        val tip = Path().apply {
+            moveTo(cx, cy - r + 34 * d); lineTo(cx - 10 * d, cy - r + 54 * d); lineTo(cx + 10 * d, cy - r + 54 * d); close()
+        }
+        c.drawPath(tip, paint)
+        c.restore()
+        c.restore()
+        // The phone's own direction: a fixed mark at the top
+        paint.color = p.text; paint.style = Paint.Style.FILL
+        c.drawPath(Path().apply { moveTo(cx, 4 * d); lineTo(cx - 7 * d, 16 * d); lineTo(cx + 7 * d, 16 * d); close() }, paint)
+        paint.textSize = 17 * d * context.resources.configuration.fontScale
+        paint.color = if (facing) p.accent else p.text
+        c.drawText(if (facing) "Facing the Qibla" else "${bearing.roundToInt()}\u00B0", cx, cy + 6 * d, paint)
+    }
+}

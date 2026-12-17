@@ -32,13 +32,24 @@ object Weather {
 
     fun stale(prefs: Prefs, now: Long) = now - prefs.wxAt > MAX_AGE
 
+    /** Best match is Open-Meteo's own default blend, so no model is named for it. */
+    fun modelParam(prefs: Prefs): String = if (prefs.forecastModel == 0) "" else "&models=" + MODEL_KEYS[prefs.forecastModel]
+
+    /** Plain GET returning the body, or null. Network: call off the main thread. */
+    fun get(url: String): String? {
+        val con = URL(url).openConnection() as HttpURLConnection
+        con.connectTimeout = 8000
+        con.readTimeout = 8000
+        return try { if (con.responseCode == 200) con.inputStream.bufferedReader().use { it.readText() } else null } catch (e: Exception) { null } finally { con.disconnect() }
+    }
+
     /** Network call: run off the main thread. */
     fun fetch(prefs: Prefs) {
         val unit = if (prefs.celsius) "celsius" else "fahrenheit"
         val url = URL(
             String.format(Locale.US,
-                "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto&temperature_unit=%s",
-                prefs.lat, prefs.lng, unit)
+                "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto&temperature_unit=%s%s",
+                prefs.lat, prefs.lng, unit, modelParam(prefs))
         )
         val con = url.openConnection() as HttpURLConnection
         con.connectTimeout = 8000

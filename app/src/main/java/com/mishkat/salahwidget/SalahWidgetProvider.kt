@@ -117,7 +117,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         private fun nextChange(app: Context, now: Long): Long? {
             val prefs = Prefs(app)
             val d = PrayerCalc.today(now)
-            val pts = (d..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) }
+            val pts = (d..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) + listOfNotNull(PrayerCalc.maghribEnds(it, prefs)) }
             val iqamaEnds = pts.filter { it.salah }.map { it.at + prefs.iqama(it.key) * 60_000L }
             val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             return (pts.map { it.at } + iqamaEnds + midnightLocal).filter { it > now }.minOrNull()
@@ -150,8 +150,19 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val barPx = widthPx - fastW
 
             // Tap anywhere: open settings
-            val open = PendingIntent.getActivity(context, 0, Intent(context, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            v.setOnClickPendingIntent(R.id.root, open)
+            fun tab(code: Int, t: String) = PendingIntent.getActivity(context, code,
+                Intent(context, MainActivity::class.java).putExtra("tab", t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, Intent(context, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            val clockApp = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            v.setOnClickPendingIntent(R.id.clock, PendingIntent.getActivity(context, 10, clockApp, PendingIntent.FLAG_IMMUTABLE))
+            v.setOnClickPendingIntent(R.id.date, tab(11, "calendar"))
+            v.setOnClickPendingIntent(R.id.wx_box, tab(12, "weather"))
+            v.setOnClickPendingIntent(R.id.strip_img, tab(13, "prayers"))
+            v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
+            v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
+            // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
+            val panelColor = if (prefs.theme == 1 || prefs.theme == 2) palette(prefs.theme).card else 0xFF1E1F23.toInt()
             v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
 
             // Clock: smaller when the widget is short
@@ -162,7 +173,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // Dates
             val day = PrayerCalc.today(now)
             val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
-            val hj = runCatching { PrayerCalc.hijri(day) }.getOrNull()
+            val hj = runCatching { PrayerCalc.hijri(day, prefs) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
@@ -208,7 +219,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // The bar
             val elapsedBase = { target: Long -> SystemClock.elapsedRealtime() + (target - now) }
             if (s.stages != null) {
-                v.setInt(R.id.panel_bg, "setColorFilter", 0xFF1E1F23.toInt())
+                v.setInt(R.id.panel_bg, "setColorFilter", panelColor)
                 v.setViewVisibility(R.id.head_row, View.VISIBLE)
                 v.setViewVisibility(R.id.foot_row, View.GONE)
                 v.setTextViewText(R.id.head_next, "Next: ${s.stages[s.stageNext].name}")
@@ -221,7 +232,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val from = if (iq) s.iqamaFor!! else s.from
                 val to = if (iq) Point("iqama", "Iqama", s.iqamaAt, false) else s.to
                 val fromLabel = if (iq) "${from.name} adhan" else from.name
-                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) Tone.deep(prefs.iqamaColor) else 0xFF1E1F23.toInt())
+                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) Tone.deep(prefs.iqamaColor) else panelColor)
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
                 v.setImageViewBitmap(R.id.bar_img, r.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
@@ -252,7 +263,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setChronometerCountDown(R.id.fast_time, true)
                 v.setTextViewTextSize(R.id.fast_label, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
                 v.setTextViewTextSize(R.id.fast_time, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
-                v.setInt(R.id.fast_bg, "setColorFilter", 0xFF1E1F23.toInt())
+                v.setInt(R.id.fast_bg, "setColorFilter", panelColor)
                 v.setInt(R.id.fast_bg, "setImageAlpha", (prefs.barShade * 255 / 100).coerceIn(0, 255))
             } else v.setViewVisibility(R.id.fast_box, View.GONE)
             // One size for everything in the bar panel
