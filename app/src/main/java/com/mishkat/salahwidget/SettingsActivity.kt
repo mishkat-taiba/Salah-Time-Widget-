@@ -58,12 +58,20 @@ open class SettingsActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun back() { onBackPressed() }
 
+    private var scrollView: android.widget.ScrollView? = null
+    private var scrollPage: String? = null
+
     private fun render() {
+        // Redrawing the same page keeps its scroll position, so nothing jumps
+        val keep = if (scrollPage == stack.last()) scrollView?.scrollY ?: 0 else 0
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
         val root = FrameLayout(this).apply { background = ui.sky() }
         setContentView(root)
         val col = ui.scrollPage(root)
+        scrollView = col.parent as? android.widget.ScrollView
+        scrollPage = stack.last()
+        if (keep > 0) scrollView?.post { scrollView?.scrollTo(0, keep) }
         when (stack.last()) {
             "location" -> location(col)
             "city" -> city(col)
@@ -244,7 +252,8 @@ open class SettingsActivity : Activity() {
         // Live preview of this widget, shrunk to fit, over a neutral ground so the see-through parts show
         val holder = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         val frame = android.widget.FrameLayout(this).apply { background = ui.round(0xFF3A4150.toInt(), 20f); clipToOutline = true }
-        holder.addView(frame, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val (pw, ph) = previewBox(kind)
+        holder.addView(frame, android.widget.LinearLayout.LayoutParams(pw, ph))
         col.addView(holder, ui.lp().apply { bottomMargin = ui.px(4) })
         previewFrame = frame
         refreshPreview()
@@ -261,7 +270,12 @@ open class SettingsActivity : Activity() {
         val swatches = listOf(palette(this.prefs.theme).bg) + THEME_NAMES.indices.map { palette(it).bg }
         ui.dropRow(c1, "Theme", themeOpts, prefs.widgetTheme + 1, swatches = swatches) { prefs.widgetTheme = it - 1; render() }
         if (main) {
-            ui.segRow(c1, "Look", LOOK_NAMES, prefs.look, info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one. Custom gives you a slider for the whole widget and for each section: 0% is see-through, 100% solid.") { prefs.look = it; render() }
+            ui.segRow(c1, "Look", LOOK_NAMES, prefs.look, info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one. Custom gives you a slider for the whole widget and for each section: 0% is see-through, 100% solid.") {
+                // only Custom adds or removes rows; anything else just redraws the preview
+                val rows = it == LOOK_CUSTOM || prefs.look == LOOK_CUSTOM
+                prefs.look = it
+                if (rows) render() else refreshPreview()
+            }
             if (prefs.look == LOOK_CUSTOM) {
                 ui.sliderRow(c1, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
                 if (showsTop) ui.sliderRow(c1, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
@@ -322,27 +336,41 @@ open class SettingsActivity : Activity() {
     /** Redraws the preview shortly after the last change, so sliders stay smooth. */
     private fun refreshPreview() { previewHandler.removeCallbacks(previewRun); previewHandler.postDelayed(previewRun, 120) }
 
+    /** Real widget size on a phone (dp) for each kind: height is fixed on the home screen, so here too. */
+    private fun widgetDp(kind: Kind): Pair<Int, Int> {
+        val w = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 2 * Tok.EDGE - 20
+        return when (kind) {
+            Kind.RING, Kind.HIJRI -> 76 to 90
+            Kind.TWO -> w to 210
+            Kind.ONE -> w to 96
+            else -> w to 300
+        }
+    }
+    private fun previewScale(kind: Kind) = if (kind == Kind.RING || kind == Kind.HIJRI) 1.2f else PREVIEW_SCALE
+
+    /** The preview frame's size in px: fixed for each kind, so the page never moves when a setting changes. */
+    private fun previewBox(kind: Kind): Pair<Int, Int> {
+        val (w, h) = widgetDp(kind); val k = previewScale(kind); val pad = ui.px(10)
+        return (ui.px(w) * k).toInt() + 2 * pad to (ui.px(h) * k).toInt() + 2 * pad
+    }
+
     private fun drawPreview() {
         val frame = previewFrame ?: return
         val rv = runCatching { SalahWidgetProvider.preview(this, widgetId) }.getOrNull() ?: return
         val view = runCatching { rv.apply(this, frame) }.getOrNull() ?: return
-        // Lay the widget out at its size on a phone, then show it smaller so the settings fit on one screen
-        val small = previewKind == Kind.RING || previewKind == Kind.HIJRI
-        val full = if (small) ui.px(76) else resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) - ui.px(20)
-        val scale = if (small) 1.2f else PREVIEW_SCALE
-        val fixedH = when (previewKind) { Kind.RING, Kind.HIJRI -> ui.px(88); Kind.TWO -> ui.px(210); Kind.ONE -> ui.px(96); else -> 0 }
+        val (wDp, hDp) = widgetDp(previewKind)
+        val full = ui.px(wDp); val h = ui.px(hDp)
+        val scale = previewScale(previewKind)
         view.measure(android.view.View.MeasureSpec.makeMeasureSpec(full, android.view.View.MeasureSpec.EXACTLY),
-            if (fixedH > 0) android.view.View.MeasureSpec.makeMeasureSpec(fixedH, android.view.View.MeasureSpec.EXACTLY)
-            else android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
-        val h = view.measuredHeight
+            android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
         val pad = ui.px(10)
         frame.removeAllViews()
         view.pivotX = 0f; view.pivotY = 0f; view.scaleX = scale; view.scaleY = scale
         frame.addView(view, android.widget.FrameLayout.LayoutParams(full, h).apply { leftMargin = pad; topMargin = pad })
-        frame.layoutParams = frame.layoutParams.apply { width = (full * scale).toInt() + 2 * pad; height = (h * scale).toInt() + 2 * pad }
         // a cover so taps on the preview don't open the app's screens
         frame.addView(android.view.View(this).apply { isClickable = true }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
+
 
 
 
