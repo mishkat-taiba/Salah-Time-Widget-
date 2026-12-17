@@ -27,17 +27,37 @@ object Tone {
     fun onGround(c: Int, ground: Int): Int = if (contrast(c, ground) >= 3.0) c else Color.WHITE
 }
 
+/**
+ * The widget's colours, taken from one of the app's themes so the widget and the app match.
+ * Dark themes keep light text with a soft shadow; Paper uses dark text on light panels.
+ */
+data class WidgetLook(
+    val panel: Int, val tint: Int, val ink: Int, val inkSoft: Int, val inkDim: Int,
+    val fill: Int, val track: Int, val plate: Int, val light: Boolean
+) {
+    companion object {
+        fun of(theme: Int): WidgetLook {
+            val p = palette(theme)
+            fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
+            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), p.accent, p.line, p.plate, true)
+            else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, p.accent, mix(p.card, Color.WHITE, 0.22f), p.plate, false)
+        }
+    }
+}
+
 /** Draws the parts that views cannot lay out well: the row of times, the bars, the weather icon. */
-class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif", private val fontScale: Float = 1f) {
+class Renderer(private val density: Float, private val scale: Float, family: String = "sans-serif", private val fontScale: Float = 1f,
+               private val look: WidgetLook = WidgetLook.of(1)) {
     private val regular: Typeface = Typeface.create(family, Typeface.NORMAL)
     private val bold: Typeface = Typeface.create(family, Typeface.BOLD)
     private fun dp(v: Float) = v * density
     // Same as Android's "sp": follows the phone's font-size setting, so drawn text matches live text.
     private fun sp(v: Float) = v * density * fontScale * scale
 
-    private val trackColor = Color.rgb(85, 86, 92)
-    private val grey = Color.rgb(217, 218, 222)
-    private val dim = Color.rgb(169, 171, 177)
+    private val trackColor = look.track
+    private val grey = look.inkSoft
+    private val dim = look.inkDim
+    private val ink = look.ink
 
     private fun text(size: Float, color: Int, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(size); this.color = color
@@ -73,7 +93,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         textSize = size
         typeface = regular
         textAlign = Paint.Align.CENTER
-        setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
+        if (!look.light) setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
     }
 
     private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
@@ -150,8 +170,10 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val extra = (h - L.natural) / 2f
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(shade * 255 / 100, 0, 0, 0) }
-        if (shade > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
+        // The row's ground: the theme's background colour at the chosen strength (light themes need it stronger)
+        val strength = if (look.light) maxOf(shade, 88) else shade
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(strength * 255 / 100, Color.red(look.tint), Color.green(look.tint), Color.blue(look.tint)) }
+        if (strength > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
         val nSize = nameSal * L.k
         val tSize = timeSz * L.kt
         val lineH = nSize * 1.2f
@@ -173,13 +195,13 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                     val m = padV * 0.6f
                     cv.drawRoundRect(RectF(cx - w / 2 - dp(7f), top + padV - m, cx + w / 2 + dp(7f), top + padV + content + m), dp(10f), dp(10f), plate)
                 }
-                val col = if (c.salah) Color.WHITE else 0xC8FFFFFF.toInt()
+                val col = if (c.salah) ink else (ink and 0x00FFFFFF) or 0xC8000000.toInt()
                 val np = stripPaint(if (c.salah) nameSal * L.k else nameAux * L.ka).apply { color = col }
                 val tp = stripPaint(tSize).apply { color = col }
                 cv.drawText(c.time, cx, timeBase, tp)
                 if (c.salah) {
                     val half = tp.measureText(c.time) * 0.28f
-                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
+                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; if (!look.light) setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
                 var y = timeBase - tSize * cap - nameToTime
@@ -209,16 +231,16 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     }
 
     /** Single bar: the two names and the bar. Times and countdown are views under it. */
-    fun singleHeightPx(): Int { val name = text(15f, Color.WHITE, false); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
+    fun singleHeightPx(): Int { val name = text(15f, ink, false); return (-name.ascent() + name.descent() + dp(8f) + dp(10f) + dp(8f)).toInt() }
 
     fun stagesHeightPx(): Int {
-        val n = text(15f, Color.WHITE, false); val sm = text(15f, grey, false)
+        val n = text(15f, ink, false); val sm = text(15f, grey, false)
         return (dp(8f) - n.ascent() + n.descent() + dp(6f) + dp(10f) + dp(8f) - sm.ascent() + sm.descent()).toInt()
     }
 
     fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
         val pad = sidePad
-        val name = text(15f, Color.WHITE, false)
+        val name = text(15f, ink, false)
         val h = singleHeightPx()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -226,7 +248,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         c.drawText(fromLabel, pad, top, name)
         c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
         val barTop = top + name.descent() + dp(8f)
-        val fill = if (iqama) Tone.onGround(prefs.iqamaColor, Tone.deep(prefs.iqamaColor)) else Color.WHITE
+        val fill = if (iqama) Tone.onGround(prefs.iqamaColor, Tone.deep(prefs.iqamaColor)) else look.fill
         val track = if (iqama) Color.argb(70, 255, 255, 255) else trackColor
         roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
         return bmp
@@ -236,8 +258,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
         val pad = sidePad
         val inner = widthPx - 2 * pad
-        val nameDone = text(15f, Color.WHITE, false)
-        val nameNext = text(15f, Color.WHITE, false)
+        val nameDone = text(15f, ink, false)
+        val nameNext = text(15f, ink, false)
         val nameLater = text(15f, dim, false)
         val small = text(15f, grey, false)
         val h = stagesHeightPx()
@@ -257,7 +279,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         for (i in 0 until seg) {
             val l = xAt(i) + if (i == 0) 0f else gap / 2
             val r = xAt(i + 1) - if (i == seg - 1) 0f else gap / 2
-            roundBar(c, l, barTop, r, dp(10f), share(now, pts[i].at, pts[i + 1].at), Color.WHITE, trackColor)
+            roundBar(c, l, barTop, r, dp(10f), share(now, pts[i].at, pts[i + 1].at), look.fill, trackColor)
         }
         val ty = barTop + dp(10f) + dp(8f) - small.ascent()
         pts.forEachIndexed { i, p -> place(small, fmt(p.at, h24), i, ty) }

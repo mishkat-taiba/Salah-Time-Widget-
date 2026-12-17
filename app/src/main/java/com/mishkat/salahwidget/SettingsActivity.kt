@@ -18,14 +18,21 @@ import android.widget.Toast
  * Order follows how people set things up: where you are, how times are worked out,
  * what happens at those times, then how it all looks.
  */
-class SettingsActivity : Activity() {
+open class SettingsActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var prefs: Prefs
     private val stack = ArrayList<String>()
+    /** Set when these settings belong to one widget on the home screen. */
+    private var widgetId = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        stack.add(intent.getStringExtra("page") ?: "home")
+        widgetId = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        if (widgetId != 0) {
+            // Opened from a widget (when added, or from its own settings): the widget is kept whatever happens here
+            setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+            stack.add("widget")
+        } else stack.add(intent.getStringExtra("page") ?: "home")
         render()
     }
 
@@ -86,7 +93,7 @@ class SettingsActivity : Activity() {
         ui.navRow(c, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
         ui.navRow(c, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
         val c2 = ui.card(col, Tok.GAP)
-        ui.navRow(c2, "Widget") { open("widget") }
+        ui.navRow(c2, "Widgets") { open("widget") }
         ui.navRow(c2, "Calendar", if (prefs.hijriAdjust == 0) "" else "%+d days".format(prefs.hijriAdjust)) { open("calendar") }
         ui.navRow(c2, "Weather", MODEL_NAMES[prefs.forecastModel]) { open("weather") }
         ui.navRow(c2, "Appearance", THEME_NAMES[prefs.theme]) { open("appearance") }
@@ -219,7 +226,14 @@ class SettingsActivity : Activity() {
     }
 
     private fun widget(col: LinearLayout) {
-        ui.header(col, "Widget", backAction())
+        if (widgetId == 0) { widgetList(col); return }
+        val prefs = Prefs(this, widgetId)
+        ui.header(col, "This widget", backAction())
+        ui.subtitle(col, "These settings are for this widget only. Prayer times, location and themes for the app are in the app's Settings.")
+        ui.section(col, "Theme")
+        val th = ui.card(col)
+        ui.choiceRow(th, "Same as the app", prefs.widgetTheme < 0, THEME_NAMES[this.prefs.theme]) { prefs.widgetTheme = -1; render() }
+        THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(th, n, prefs.widgetTheme == i) { prefs.widgetTheme = i; render() } }
         ui.section(col, "Extra times in the row")
         val c = ui.card(col)
         val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Maghrib ends (Shafaq)", "midnight" to "Midnight", "lastthird" to "Last third")
@@ -245,7 +259,26 @@ class SettingsActivity : Activity() {
         ui.colorRow(c3, "Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it }
     }
 
+    /** From the app: every widget on the home screen, each opening its own settings. */
+    private fun widgetList(col: LinearLayout) {
+        ui.header(col, "Widgets", backAction())
+        val ids = SalahWidgetProvider.allIds(this)
+        if (ids.isEmpty()) {
+            ui.caption(col, "No Mawqut widgets on your home screen yet. Long-press the home screen, choose Widgets, then Mawqut.")
+            return
+        }
+        val c = ui.card(col)
+        ids.forEachIndexed { i, (id, size) ->
+            val wp = Prefs(this, id)
+            ui.navRow(c, "Widget ${i + 1}", size, THEME_NAMES[wp.widgetThemeResolved]) {
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            }
+        }
+        ui.caption(col, "Each widget has its own settings. You can also long-press a widget on the home screen and open its settings from there.")
+    }
+
     private fun font(col: LinearLayout) {
+        val prefs = Prefs(this, widgetId)
         ui.header(col, "Font", backAction())
         val c = ui.card(col)
         FONT_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.font == i) { prefs.font = i; back() } }

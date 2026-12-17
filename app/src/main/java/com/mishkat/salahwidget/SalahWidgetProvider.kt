@@ -29,6 +29,11 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         refreshAll(context)
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val p = Prefs(context.applicationContext)
+        for (id in ids) p.forgetWidget(id)
+    }
+
     override fun onDisabled(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(tickIntent(context))
     }
@@ -72,6 +77,13 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         }
         fun placedCount(app: Context) = ids(app).size
 
+        /** Every widget on the home screen with its width in columns, for the app's list of widgets. */
+        fun allIds(app: Context): List<Pair<Int, String>> {
+            val m = AppWidgetManager.getInstance(app)
+            return listOf(SalahWidget3::class.java to "3 columns", SalahWidgetProvider::class.java to "4 columns", SalahWidget5::class.java to "5 columns")
+                .flatMap { (cls, size) -> m.getAppWidgetIds(ComponentName(app, cls)).map { it to size } }
+        }
+
         /** Network call: run off the main thread. Redraws when done. */
         fun fetchWeather(app: Context, prefs: Prefs) {
             val ok = runCatching { Weather.fetch(prefs) }.isSuccess && Weather.saved(prefs) != null
@@ -82,7 +94,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         private fun redraw(app: Context) {
             val manager = AppWidgetManager.getInstance(app)
             val prefs = Prefs(app)
-            for (id in ids(app)) runCatching { manager.updateAppWidget(id, build(app, manager, id, prefs)) }
+            // each widget is drawn with its own settings
+            for (id in ids(app)) runCatching { manager.updateAppWidget(id, build(app, manager, id, Prefs(app, id))) }
         }
 
         /** Redraw every widget and come back at the next minute. */
@@ -142,7 +155,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setCharSequence(R.id.clock, "setFormat24Hour", clockFormat)
             val zone = Zones.current
             val density = context.resources.displayMetrics.density
-            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale)
+            val look = WidgetLook.of(prefs.widgetThemeResolved)
+            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale, look)
             fun hm(ms: Long): String {
                 val z = Instant.ofEpochMilli(ms).atZone(zone)
                 val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }
@@ -166,7 +180,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
             v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
             // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
-            val panelColor = if (prefs.theme == 0 || prefs.theme == 2 || prefs.theme == 3) palette(prefs.theme).card else 0xFF1E1F23.toInt()
+            val panelColor = look.panel
             v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
 
             // Clock: smaller when the widget is short
@@ -207,7 +221,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); "maghribend" -> listOf("Shafaq"); else -> listOf(p.name) }
                 val mark = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
-                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> 0x47000000
+                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> if (look.light) look.plate else (look.plate and 0x00FFFFFF) or 0xB3000000.toInt()
                     else -> null
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, mark)
@@ -247,8 +261,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
-                v.setTextColor(R.id.cd_label_b, 0xFFD9DADE.toInt())
-                v.setTextColor(R.id.chrono_b, 0xFFFFFFFF.toInt())
+                v.setTextColor(R.id.cd_label_b, if (iq) 0xFFD9DADE.toInt() else look.inkSoft)
+                v.setTextColor(R.id.chrono_b, if (iq) 0xFFFFFFFF.toInt() else look.ink)
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
@@ -274,6 +288,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.fast_bg, "setColorFilter", panelColor)
                 v.setInt(R.id.fast_bg, "setImageAlpha", (prefs.barShade * 255 / 100).coerceIn(0, 255))
             } else v.setViewVisibility(R.id.fast_box, View.GONE)
+            // Panel text in the theme's ink (dark on Paper, light elsewhere)
+            for (t in intArrayOf(R.id.head_next, R.id.chrono_t, R.id.fast_time)) v.setTextColor(t, look.ink)
+            for (t in intArrayOf(R.id.cd_label_t, R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, look.inkSoft)
+            if (s.iqamaFor != null) for (t in intArrayOf(R.id.foot_from, R.id.foot_to)) v.setTextColor(t, 0xFFD9DADE.toInt())
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)

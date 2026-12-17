@@ -66,8 +66,25 @@ val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seam
 val EXTRA_KEYS = listOf("sunrise", "duha", "maghribend", "midnight", "lastthird")
 const val MAX_EXTRAS = 2
 
-class Prefs(context: Context) {
+class Prefs(context: Context, private val widgetId: Int = 0) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
+
+    /**
+     * Widget settings belong to each widget. With a widget id, a setting is read from that widget's own key
+     * when it has one, else from the shared value (so a new widget starts like the others), and is always
+     * written to the widget's own key.
+     */
+    private fun rk(k: String) = if (widgetId != 0 && p.contains("w${widgetId}_$k")) "w${widgetId}_$k" else k
+    private fun wk(k: String) = if (widgetId != 0) "w${widgetId}_$k" else k
+
+    /** -1: the widget follows the app's theme; otherwise a theme index of its own. */
+    var widgetTheme: Int
+        get() = p.getInt(rk("wtheme"), -1)
+        set(v) = p.edit().putInt(wk("wtheme"), v).apply()
+    val widgetThemeResolved: Int get() = widgetTheme.takeIf { it in THEME_NAMES.indices } ?: theme
+
+    /** Removes a deleted widget's own settings. */
+    fun forgetWidget(id: Int) { val e = p.edit(); p.all.keys.filter { it.startsWith("w${id}_") }.forEach { e.remove(it) }; e.apply() }
 
     init { Zones.id = p.getString("zone", "") ?: "" }
 
@@ -270,39 +287,39 @@ class Prefs(context: Context) {
 
     /** 0 single bar, 1 stages */
     var timeline: Int
-        get() = p.getInt("timeline", 0)
-        set(v) = p.edit().putInt("timeline", v).apply()
+        get() = p.getInt(rk("timeline"), 0)
+        set(v) = p.edit().putInt(wk("timeline"), v).apply()
     /** Clock: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 M, 1 L, 2 XL under "clock". */
     var clockSize: Int
-        get() = if (p.contains("clock2")) p.getInt("clock2", 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }
-        set(v) = p.edit().putInt("clock2", v).apply()
+        get() = if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }
+        set(v) = p.edit().putInt(wk("clock2"), v).apply()
     /** Text: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 S, 1 M, 2 L under "text". */
     var textSize: Int
-        get() = if (p.contains("text2")) p.getInt("text2", 2) else p.getInt("text", 1) + 1
-        set(v) = p.edit().putInt("text2", v).apply()
+        get() = if (p.contains(rk("text2"))) p.getInt(rk("text2"), 2) else p.getInt("text", 1) + 1
+        set(v) = p.edit().putInt(wk("text2"), v).apply()
     /** 0 clear, 1 tinted */
     var background: Int
-        get() = p.getInt("bg", 0)
-        set(v) = p.edit().putInt("bg", v).apply()
+        get() = p.getInt(rk("bg"), 0)
+        set(v) = p.edit().putInt(wk("bg"), v).apply()
     /** Optional points: sunrise, duha, midnight, lastthird. Shown unless turned off. */
-    fun shows(key: String): Boolean = p.getBoolean("show_$key", key == "sunrise" || key == "lastthird")
-    fun setShows(key: String, v: Boolean) = p.edit().putBoolean("show_$key", v).apply()
+    fun shows(key: String): Boolean = p.getBoolean(rk("show_$key"), key == "sunrise" || key == "lastthird")
+    fun setShows(key: String, v: Boolean) = p.edit().putBoolean(wk("show_$key"), v).apply()
 
     var showFasting: Boolean
-        get() = p.getBoolean("fasting", true)
-        set(v) = p.edit().putBoolean("fasting", v).apply()
+        get() = p.getBoolean(rk("fasting"), true)
+        set(v) = p.edit().putBoolean(wk("fasting"), v).apply()
 
     var font: Int
-        get() = p.getInt("font", 0).coerceIn(0, FONT_NAMES.size - 1)
-        set(v) = p.edit().putInt("font", v).apply()
+        get() = p.getInt(rk("font"), 0).coerceIn(0, FONT_NAMES.size - 1)
+        set(v) = p.edit().putInt(wk("font"), v).apply()
 
     /** Shade behind the row of times and behind the bar, 0 to 100 % */
     var stripShade: Int
-        get() = p.getInt("shade_strip", 18)
-        set(v) = p.edit().putInt("shade_strip", v.coerceIn(0, 100)).apply()
+        get() = p.getInt(rk("shade_strip"), 18)
+        set(v) = p.edit().putInt(wk("shade_strip"), v.coerceIn(0, 100)).apply()
     var barShade: Int
-        get() = p.getInt("shade_bar", 84)
-        set(v) = p.edit().putInt("shade_bar", v.coerceIn(0, 100)).apply()
+        get() = p.getInt(rk("shade_bar"), 84)
+        set(v) = p.edit().putInt(wk("shade_bar"), v.coerceIn(0, 100)).apply()
     var celsius: Boolean
         get() = p.getBoolean("celsius", true)
         set(v) = p.edit().putBoolean("celsius", v).apply()
@@ -311,8 +328,8 @@ class Prefs(context: Context) {
         get() = p.getInt("col_next", DEFAULT_NEXT_COLOR)
         set(v) = p.edit().putInt("col_next", v).apply()
     var iqamaColor: Int
-        get() = p.getInt("col_iqama", DEFAULT_IQAMA_COLOR)
-        set(v) = p.edit().putInt("col_iqama", v).apply()
+        get() = p.getInt(rk("col_iqama"), DEFAULT_IQAMA_COLOR)
+        set(v) = p.edit().putInt(wk("col_iqama"), v).apply()
 
     // Weather saved from the last fetch
     var wxAt: Long

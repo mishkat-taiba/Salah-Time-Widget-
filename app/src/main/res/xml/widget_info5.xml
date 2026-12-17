@@ -10,4 +10,6 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget"
     android:description="@string/widget_desc5"
+    android:configure="com.mishkat.salahwidget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen|keyguard" />
