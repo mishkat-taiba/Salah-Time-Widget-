@@ -89,6 +89,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
     var nextName = ""; var nextAt = 0L
     /** false: another day. The ring shows that day's daylight and times, with no sun or countdown. */
     var live = true
+    /** Another day: the next morning's sunrise, for the length of the night. */
+    var nightEnd = 0L
     private val d = resources.displayMetrics.density
     private val fs = resources.configuration.fontScale
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -179,23 +181,27 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
 
         // next prayer and countdown in the lower half
         if (!live) {
+            // Another day: daylight above the horizon line, the night below it
             txt.textAlign = Paint.Align.CENTER
-            txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
-            c.drawText("DAYLIGHT", cx, cy + 22 * d * fs, txt)
-            txt.letterSpacing = 0f
-            txt.color = p.text; txt.textSize = 32 * d * fs; txt.isFakeBoldText = true
-            val mins = (sunset - sunrise) / 60_000
-            c.drawText("${mins / 60}h ${mins % 60}m", cx, cy + 22 * d * fs + 36 * d * fs, txt)
+            fun pair(label: String, mins: Long, labelY: Float, valueY: Float) {
+                txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f; txt.isFakeBoldText = false
+                c.drawText(label, cx, labelY, txt)
+                txt.letterSpacing = 0f
+                txt.color = p.text; txt.textSize = 24 * d * fs; txt.isFakeBoldText = true
+                c.drawText("${mins / 60}h ${mins % 60}m", cx, valueY, txt)
+            }
+            pair("DAYLIGHT", (sunset - sunrise) / 60_000, cy - 40 * d * fs, cy - 12 * d * fs)
+            pair("NIGHT", (maxOf(nightEnd, sunset) - sunset) / 60_000, cy + 22 * d * fs, cy + 50 * d * fs)
             txt.isFakeBoldText = false; txt.textAlign = Paint.Align.LEFT
         } else if (nextAt > now) {
             txt.textAlign = Paint.Align.CENTER
             txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
             c.drawText("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
             txt.letterSpacing = 0f
-            txt.color = p.text; txt.textSize = 32 * d * fs; txt.isFakeBoldText = true
+            txt.color = p.text; txt.textSize = 28 * d * fs; txt.isFakeBoldText = true
             val left = (nextAt - now) / 1000
             val cd = if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d".format(left / 60, left % 60)
-            c.drawText(cd, cx, cy + 22 * d * fs + 36 * d * fs, txt)
+            c.drawText(cd, cx, cy + 22 * d * fs + 33 * d * fs, txt)
             txt.isFakeBoldText = false; txt.textAlign = Paint.Align.LEFT
         }
     }

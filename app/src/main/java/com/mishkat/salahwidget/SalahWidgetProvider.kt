@@ -332,8 +332,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val cells = s.strip.map { p ->
                 val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); "maghribend" -> listOf("Shafaq"); else -> listOf(p.name) }
                 val mark = when {
-                    s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
-                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> when {
+                    // the current prayer's cell, in the iqama window too: no change of colour, only the countdown is lit
+                    (s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at) ||
+                        (s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key) -> when {
                         backStrip < CLEAR -> if (readable) stripLook.plate else (stripLook.plate and 0x00FFFFFF) or 0x26000000 // key cell shade
                         look.light -> look.plate
                         else -> (look.plate and 0x00FFFFFF) or 0xB3000000.toInt()
@@ -343,7 +344,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 Renderer.Cell(lines, hm(p.at), p.salah, mark, SHORT_NAMES[p.key] ?: lines.first())
             }
             // A section with a visible box keeps its text 12 dp inside the box; a clear one puts its text on the margin.
-            val shadeNow = if (s.iqamaFor != null) maxOf(barShadeEff, 70) else barShadeEff
+            val shadeNow = barShadeEff
             val stripBoxed = maxOf(prefs.stripShade, stripLook.stripMin) > 0
             val barBoxed = shadeNow > 0
             rStrip.sidePadDp = if (stripBoxed) 12f else 0f
@@ -382,15 +383,16 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val from = if (iq) s.iqamaFor!! else s.from
                 val to = if (iq) Point("iqama", "Iqama", s.iqamaAt, false) else s.to
                 val fromLabel = if (iq) "${from.name} adhan" else from.name
-                v.setInt(R.id.panel_bg, "setColorFilter", if (iq) Tone.deep(prefs.iqamaColor) else panelColor)
+                v.setInt(R.id.panel_bg, "setColorFilter", panelColor)
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
                 v.setImageViewBitmap(R.id.bar_img, rBar.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
-                v.setTextColor(R.id.cd_label_b, if (iq) 0xFFD9DADE.toInt() else barLook.inkSoft)
-                v.setTextColor(R.id.chrono_b, if (iq) 0xFFFFFFFF.toInt() else barLook.ink)
+                // In the iqama window only the countdown changes: "iqama in 11:02" in the theme's accent
+                v.setTextColor(R.id.cd_label_b, if (iq) barLook.fill else barLook.inkSoft)
+                v.setTextColor(R.id.chrono_b, if (iq) barLook.fill else barLook.ink)
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
@@ -418,7 +420,6 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // Panel text in the theme's ink (dark on Paper, light elsewhere)
             for (t in intArrayOf(R.id.head_next, R.id.chrono_t, R.id.fast_time)) v.setTextColor(t, barLook.ink)
             for (t in intArrayOf(R.id.cd_label_t, R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, barLook.inkSoft)
-            if (s.iqamaFor != null) for (t in intArrayOf(R.id.foot_from, R.id.foot_to)) v.setTextColor(t, 0xFFD9DADE.toInt())
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)

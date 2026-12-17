@@ -109,7 +109,6 @@ open class SettingsActivity : Activity() {
         ui.navRow(c, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
         ui.navRow(c, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
         val c2 = ui.card(col, Tok.GAP)
-        ui.navRow(c2, "Widgets") { open("widget") }
         ui.navRow(c2, "Calendar", if (prefs.hijriAdjust == 0) "" else "%+d days".format(prefs.hijriAdjust)) { open("calendar") }
         ui.navRow(c2, "Weather", MODEL_NAMES[prefs.forecastModel]) { open("weather") }
         ui.navRow(c2, "Appearance", THEME_NAMES[prefs.theme]) { open("appearance") }
@@ -119,12 +118,6 @@ open class SettingsActivity : Activity() {
             ui.navRow(c3, "Keep the widget on time", caption = "Lets the widget update every minute") {
                 runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             }
-        }
-        ui.navRow(c3, "Refresh widget now") {
-            SalahWidgetProvider.refreshAll(this)
-            val app = applicationContext
-            Thread { SalahWidgetProvider.fetchWeather(app, Prefs(app)) }.start()
-            Toast.makeText(this, "Updating", Toast.LENGTH_SHORT).show()
         }
         ui.navRow(c3, "Backup and timetable") { open("backup") }
         ui.navRow(c3, "About") { open("about") }

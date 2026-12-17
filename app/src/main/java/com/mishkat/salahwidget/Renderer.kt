@@ -307,8 +307,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         c.drawText(fromLabel, pad, top, name)
         c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
         val barTop = top + name.descent() + dp(8f)
-        val fill = if (iqama) Tone.onGround(prefs.iqamaColor, Tone.deep(prefs.iqamaColor)) else look.fill
-        val track = if (iqama) Color.argb(70, 255, 255, 255) else trackColor
+        val fill = look.fill
+        val track = trackColor
         roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
         return bmp
     }

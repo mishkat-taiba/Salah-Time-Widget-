@@ -214,6 +214,7 @@ class MainActivity : Activity(), SensorEventListener {
             val next = if (isToday) salahs.firstOrNull { it.at > now } else null
             val dial = DayDial(this, ui.p, this).apply {
                 live = isToday
+                nightEnd = PrayerCalc.dayTimes(day + 1, prefs)[1].at
                 sunrise = times[1].at; sunset = times[5].at
                 prevSunset = PrayerCalc.dayTimes(day - 1, prefs)[5].at
                 nextSunrise = PrayerCalc.dayTimes(day + 1, prefs)[1].at
@@ -222,12 +223,7 @@ class MainActivity : Activity(), SensorEventListener {
                 contentDescription = next?.let { "Next prayer ${it.name} at ${Fmt.time(this@MainActivity, it.at)}" }
                     ?: "Sunrise ${Fmt.time(this@MainActivity, times[1].at)}, sunset ${Fmt.time(this@MainActivity, times[5].at)}"
             }
-            col.addView(dial, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(250)))
-            // the line under the dial keeps its place on every day
-            if (!isToday) col.addView(ui.text("Sunrise ${Fmt.time(this, times[1].at)} · Sunset ${Fmt.time(this, times[5].at)}",
-                Tok.LABEL, ui.p.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.px(10)) }, ui.lp())
-            else if (next != null) col.addView(ui.text("Adhan ${Fmt.time(this, next.at)} · Iqama ${Fmt.time(this, next.at + prefs.iqama(next.key) * 60_000L)}",
-                Tok.LABEL, ui.p.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.px(10)) }, ui.lp())
+            col.addView(dial, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(250)).apply { bottomMargin = ui.px(8) })
         }
 
         // Every time of the day, the current period marked
@@ -340,34 +336,10 @@ class MainActivity : Activity(), SensorEventListener {
         }
         if (r.childCount == 0) ui.navRow(r, "Too close to iqama for a reminder") {}
 
-        ui.section(col, "Mosques nearby")
-        val m = ui.card(col)
-        val list = mosques
-        when {
-            list == null && mosquesFailed -> ui.navRow(m, "Couldn't load mosques", "Try again") { mosquesFailed = false; render() }
-            list == null -> { ui.navRow(m, "Finding mosques\u2026") {}; if (!mosquesLoading) loadMosques() }
-            list.isEmpty() -> ui.navRow(m, "None found within 3 km") {}
-            else -> {
-                val here = mosquesFrom
-                for ((name, lat, lng) in list.take(8)) {
-                    val dist = FloatArray(1)
-                    if (here != null) Location.distanceBetween(here.latitude, here.longitude, lat, lng, dist)
-                    val metres = dist[0].roundToInt()
-                    val walk = (metres / 80.0).roundToInt().coerceAtLeast(1)
-                    val far = if (metres >= 1000) "%.1f km".format(metres / 1000.0) else "$metres m"
-                    ui.navRow(m, name, caption = "$far · $walk min walk") {
-                        val nav = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=w"))
-                        runCatching { startActivity(nav) }.onFailure {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(name)})")))
-                        }
-                    }
-                }
-            }
-        }
-        ui.accentLink(col, "Open mosques in Maps") {
+        ui.accentLink(col, "Find a mosque") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${prefs.lat},${prefs.lng}?q=mosque"))) }
         }
-        ui.caption(col, "Mosque locations from OpenStreetMap. Sunnah wording to be reviewed.")
+        ui.caption(col, "Sunnah wording to be reviewed.")
     }
 
     private fun here(): Location = Here.last(this) ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }

@@ -75,7 +75,7 @@ object OtherWidgets {
         val now = System.currentTimeMillis()
         val sp = span(now, prefs)
         val frac = if (sp.to > sp.from) ((now - sp.from).toFloat() / (sp.to - sp.from)) else 0f
-        val colour = if (sp.iqama) prefs.iqamaColor else b.ink.fill
+        val colour = b.ink.fill
         v.setImageViewBitmap(R.id.ring_img, b.r.ring((48 * b.density).toInt(), frac, colour))
         val left = (sp.to - now).coerceAtLeast(0)
         // Over an hour: hours and minutes, redrawn each minute. Under an hour: minutes and seconds, ticking.

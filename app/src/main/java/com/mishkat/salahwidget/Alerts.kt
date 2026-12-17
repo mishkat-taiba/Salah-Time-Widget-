@@ -44,7 +44,7 @@ object Alerts {
             for (p in day.filter { it.salah }) {
                 val iq = p.at + prefs.iqama(p.key) * 60_000L
                 if (prefs.notifyOn && prefs.alertMode(p.key) < 2)
-                    out += Alert(p.at, "adhan", p.key, p.name, "${hm(p.at)} · iqama ${hm(iq)}\nSunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}" +
+                    out += Alert(p.at, "adhan", p.key, p.name, "Sunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}" +
                         if (prefs.adhanDua) "\n\n$DUA" else "")
                 val before = prefs.beforeAdhan(p.key)
                 if (prefs.notifyOn && before > 0)
