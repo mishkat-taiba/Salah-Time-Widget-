@@ -89,6 +89,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         fun refreshAll(context: Context) {
             val app = context.applicationContext
             if (ids(app).isEmpty()) return
+            Here.travel(app, background = true)
             redraw(app)
             val now = System.currentTimeMillis()
             // Not a wake-up alarm: it runs while the phone is in use and costs nothing while it sleeps.
@@ -119,7 +120,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val d = PrayerCalc.today(now)
             val pts = (d..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) + listOfNotNull(PrayerCalc.maghribEnds(it, prefs)) }
             val iqamaEnds = pts.filter { it.salah }.map { it.at + prefs.iqama(it.key) * 60_000L }
-            val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(Zones.current).toInstant().toEpochMilli()
             return (pts.map { it.at } + iqamaEnds + midnightLocal).filter { it > now }.minOrNull()
         }
 
@@ -136,7 +137,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val fit = (wDp / 380f).coerceIn(0.55f, 1f) // only ever shrink
             val scale = prefs.textScale() * fit
             val h24 = DateFormat.is24HourFormat(context)
-            val zone = ZoneId.systemDefault()
+            val zone = Zones.current
             val density = context.resources.displayMetrics.density
             val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale)
             fun hm(ms: Long): String {

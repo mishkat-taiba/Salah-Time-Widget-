@@ -19,7 +19,7 @@ import android.widget.TextView
 /** Times as the phone shows them: 24-hour, or 12-hour without am/pm, like the widget. */
 object Fmt {
     fun time(context: android.content.Context, ms: Long): String {
-        val z = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        val z = java.time.Instant.ofEpochMilli(ms).atZone(Zones.current)
         val h = if (android.text.format.DateFormat.is24HourFormat(context)) z.hour else (z.hour + 11) % 12 + 1
         return "%d:%02d".format(h, z.minute)
     }

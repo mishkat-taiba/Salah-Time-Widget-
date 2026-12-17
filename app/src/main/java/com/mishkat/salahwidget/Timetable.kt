@@ -61,7 +61,7 @@ object Timetable {
         cols.forEachIndexed { i, s -> c.drawText(s, x[i], y, head) }
         y += 8f
         c.drawLine(40f, y, 555f, y, line)
-        val today = LocalDate.now()
+        val today = LocalDate.now(Zones.current)
         for (d in 1..first.lengthOfMonth()) {
             val date = first.withDayOfMonth(d)
             val ed = date.toEpochDay()

@@ -111,21 +111,29 @@ class SettingsActivity : Activity() {
     private fun location(col: LinearLayout) {
         ui.header(col, "Location", backAction())
         val c = ui.card(col)
-        ui.navRow(c, "City", prefs.place) { open("city") }
-        ui.navRow(c, "Use phone location", caption = "Sets the place from your phone's last known location") { usePhoneLocation() }
-        ui.switchRow(c, "Travel mode", prefs.travelMode, "Moves to where you are when you open the app more than 25 km away") {
-            prefs.travelMode = it
-            if (it && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 6)
+        ui.navRow(c, "Place", prefs.place) { open("city") }
+        val access = when { Here.always(this) -> "Always"; Here.granted(this) -> "While using"; else -> "Off" }
+        ui.navRow(c, "Location access", access, "Travel mode from the widget needs Always") { askAlways() }
+        ui.switchRow(c, "Travel mode", prefs.travelMode, "Moves to where you are when you are more than 25 km away") {
+            prefs.travelMode = it; if (it) askAlways()
         }
         ui.stepRow(c, "Elevation", prefs.elevation, 0, 3000, " m", "Height above the land around you. Moves sunrise and Maghrib slightly. Usually 0", step = 50, zero = "0 m") { prefs.elevation = it }
+        if (prefs.zoneId.isNotEmpty()) ui.caption(col, "Times are shown in ${prefs.place}'s local time (${prefs.zoneId}).")
     }
 
     private fun city(col: LinearLayout) {
-        ui.header(col, "City", backAction())
-        val c = ui.card(col)
-        for (city in CITIES) ui.choiceRow(c, city.name, prefs.place == city.name) {
-            prefs.place = city.name; prefs.lat = city.lat; prefs.lng = city.lng; prefs.wxAt = 0L; back()
+        ui.header(col, "Place", backAction())
+        PlacePicker(this, ui, { back() }, { usePhoneLocation() }).build(col)
+    }
+
+    /** See MainActivity.askAlways: Android only offers "Allow all the time" on a second request. */
+    private fun askAlways() {
+        when {
+            !Here.granted(this) -> requestPermissions(
+                if (android.os.Build.VERSION.SDK_INT == 29) arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 5)
+            !Here.always(this) -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 4)
+            else -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
     }
 
@@ -331,7 +339,7 @@ class SettingsActivity : Activity() {
         }
         val t = ui.card(col, Tok.GAP)
         ui.navRow(t, "This month's timetable as PDF") {
-            val m = java.time.YearMonth.now()
+            val m = java.time.YearMonth.now(Zones.current)
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
                 .putExtra(Intent.EXTRA_TITLE, "Prayer times ${m.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${m.year}.pdf"), 23)
         }
@@ -349,7 +357,7 @@ class SettingsActivity : Activity() {
                 if (text != null && prefs.importJson(text)) { render(); "Settings restored" } else "That file isn't a settings backup"
             }
             23 -> {
-                val m = java.time.YearMonth.now()
+                val m = java.time.YearMonth.now(Zones.current)
                 if (runCatching { contentResolver.openOutputStream(uri)!!.use { Timetable.pdf(this, prefs, m.year, m.monthValue, it) } }.isSuccess) "Timetable saved" else "Couldn't save"
             }
             else -> return
@@ -358,18 +366,18 @@ class SettingsActivity : Activity() {
     }
 
     private fun usePhoneLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7); return
-        }
-        val lm = getSystemService(LocationManager::class.java)
-        val loc = runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull()
+        if (!Here.granted(this)) { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7); return }
+        val loc = Here.last(this)
         if (loc == null) { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
-        prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
-        render()
+        Here.use(this, loc) { render() }
+        back()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) usePhoneLocation()
+        val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (requestCode == 7 && ok) usePhoneLocation()
+        if (requestCode == 5 && ok && android.os.Build.VERSION.SDK_INT >= 30) askAlways()
+        render()
     }
 }

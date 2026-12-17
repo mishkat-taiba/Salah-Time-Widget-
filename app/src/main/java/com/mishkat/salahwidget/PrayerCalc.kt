@@ -164,7 +164,7 @@ object PrayerCalc {
         )
     }
 
-    fun today(now: Long): Long = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+    fun today(now: Long): Long = Instant.ofEpochMilli(now).atZone(Zones.current).toLocalDate().toEpochDay()
 }
 
 /** What the widget shows at one moment. */

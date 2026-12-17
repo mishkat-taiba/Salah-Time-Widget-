@@ -51,7 +51,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var tab = "prayers"
     private var sub: String? = null          // month, prepare, compare
     private var day = 0L                     // the day Today shows
-    private var month: YearMonth = YearMonth.now()
+    private var month: YearMonth = YearMonth.now(Zones.current)
     private var calOffset = 0
     private var setupStep = 0                // 0 = done
     private var qibla: QiblaView? = null
@@ -59,7 +59,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var mosquesFrom: Location? = null
 
     private val en = Locale.ENGLISH
-    private val zone get() = ZoneId.systemDefault()
+    private val zone get() = Zones.current
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,7 +89,7 @@ class MainActivity : Activity(), SensorEventListener {
         super.onResume()
         render()
         Alerts.schedule(applicationContext)
-        if (Prefs(this).travelMode) travelCheck()
+        if (setupStep == 0 && Prefs(this).travelMode) travelCheck()
     }
 
     override fun onPause() {
@@ -288,12 +288,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui.caption(col, "Mosque locations from OpenStreetMap. Sunnah wording to be reviewed.")
     }
 
-    private fun here(): Location {
-        val granted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val lm = getSystemService(LocationManager::class.java)
-        val last = if (granted) runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull() else null
-        return last ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }
-    }
+    private fun here(): Location = Here.last(this) ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }
 
     private fun loadMosques() {
         val from = here()
@@ -346,7 +341,7 @@ class MainActivity : Activity(), SensorEventListener {
             repeat(abs(calOffset)) { s = if (calOffset > 0) nextHijri(s) else hijriStart(s - 1) }
             repeat(count) { val e = nextHijri(s); months += (s until e).toList(); s = e }
         } else {
-            val base = YearMonth.now().plusMonths(calOffset.toLong())
+            val base = YearMonth.now(Zones.current).plusMonths(calOffset.toLong())
             repeat(count) { i -> val m = base.plusMonths(i.toLong()); months += (1..m.lengthOfMonth()).map { m.atDay(it).toEpochDay() } }
         }
         var row: LinearLayout? = null
@@ -595,12 +590,11 @@ class MainActivity : Activity(), SensorEventListener {
         when (setupStep) {
             1 -> {
                 ui.header(col, "Where are you?", null)
-                ui.subtitle(col, "Step 1 of 3. Prayer times are worked out for this place.")
-                val c = ui.card(col)
-                ui.navRow(c, "Use phone location", if (prefs.place == "My location") "\u2713" else "") { phoneLocation() }
-                val c2 = ui.card(col, Tok.GAP)
-                for (city in CITIES) ui.choiceRow(c2, city.name, prefs.place == city.name) {
-                    prefs.place = city.name; prefs.lat = city.lat; prefs.lng = city.lng; prefs.wxAt = 0L; render()
+                ui.subtitle(col, "Step 1 of 3. Now: ${prefs.place}")
+                PlacePicker(this, ui, { setupStep = 2; render() }, { phoneLocation() }).build(col)
+                val t = ui.card(col, Tok.GAP)
+                ui.switchRow(t, "Travel mode", prefs.travelMode, "Follows you to a new city. Needs location set to Allow all the time") {
+                    prefs.travelMode = it; if (it) askAlways()
                 }
                 ui.primary(col, "Next") { setupStep = 2; render() }
             }
@@ -638,44 +632,40 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun phoneLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC); return
+        if (!Here.granted(this)) { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC); return }
+        val loc = Here.last(this)
+        if (loc == null) { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
+        Here.use(this, loc) { render() }
+        if (setupStep == 1) setupStep = 2
+        render()
+    }
+
+    /**
+     * "Allow all the time" is never offered in Android's first location prompt. The app asks for
+     * location first; once that is allowed, Android opens a page that has "Allow all the time".
+     */
+    private fun askAlways() {
+        when {
+            !Here.granted(this) -> requestPermissions(
+                if (android.os.Build.VERSION.SDK_INT == 29) arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_ALWAYS)
+            !Here.always(this) -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQ_BG)
         }
-        val loc = here()
-        if (loc.provider == "prefs") { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
-        prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
-        nameLocation(loc)
-        render()
     }
 
-    private fun nameLocation(loc: Location) {
-        val app = applicationContext
-        Thread {
-            @Suppress("DEPRECATION")
-            val name = runCatching { Geocoder(app, en).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull()
-            if (name != null) runOnUiThread { Prefs(app).place = name; SalahWidgetProvider.refreshAll(app); render() }
-        }.start()
-    }
-
-    /** Travel mode: if the phone is now more than 25 km from the saved place, move there. */
+    /** Travel mode, checked each time the app opens. */
     private fun travelCheck() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        val loc = here()
-        if (loc.provider == "prefs") return
-        val d = FloatArray(1)
-        Location.distanceBetween(prefs.lat, prefs.lng, loc.latitude, loc.longitude, d)
-        if (d[0] < 25_000) return
-        prefs.lat = loc.latitude; prefs.lng = loc.longitude; prefs.place = "My location"; prefs.wxAt = 0L
-        mosques = null; cache.clear()
-        nameLocation(loc)
-        Alerts.schedule(applicationContext); SalahWidgetProvider.refreshAll(this)
-        Toast.makeText(this, "Location updated for travel", Toast.LENGTH_SHORT).show()
-        render()
+        if (Here.travel(this, background = false) { render() }) {
+            mosques = null; cache.clear()
+            Toast.makeText(this, "Location updated for travel", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_LOC && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) phoneLocation()
+        val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (requestCode == REQ_LOC && ok) phoneLocation()
+        if (requestCode == REQ_ALWAYS && ok && android.os.Build.VERSION.SDK_INT >= 30) askAlways()
     }
 
     @Deprecated("Deprecated in Java")
@@ -692,6 +682,8 @@ class MainActivity : Activity(), SensorEventListener {
         private const val REQ_LOC = 7
         private const val REQ_NOTIFY = 8
         private const val REQ_PDF = 9
+        private const val REQ_ALWAYS = 10
+        private const val REQ_BG = 11
         private val cache = HashMap<String, Pair<Long, JSONObject>>()
         private val loading = HashSet<String>()
     }

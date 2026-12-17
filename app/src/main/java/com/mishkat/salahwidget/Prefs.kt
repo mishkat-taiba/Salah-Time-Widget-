@@ -17,7 +17,17 @@ enum class Method(val label: String, val fajr: Double, val isha: Double, val ish
     TURKEY("Turkey (Diyanet)", 18.0, 17.0, 0)
 }
 
-data class City(val name: String, val lat: Double, val lng: Double)
+data class City(val name: String, val lat: Double, val lng: Double, val region: String = "", val zone: String = "")
+
+/**
+ * The time zone of the chosen place. Empty means the phone's own zone (phone location, travel mode,
+ * or a place in the same zone). Every date and time in the app goes through this.
+ */
+object Zones {
+    @Volatile var id: String = ""
+    val current: java.time.ZoneId
+        get() = runCatching { if (id.isEmpty()) null else java.time.ZoneId.of(id) }.getOrNull() ?: java.time.ZoneId.systemDefault()
+}
 
 val CITIES = listOf(
     City("Madinah", 24.4672, 39.6111),
@@ -58,6 +68,38 @@ const val MAX_EXTRAS = 2
 
 class Prefs(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
+
+    init { Zones.id = p.getString("zone", "") ?: "" }
+
+    /** IANA zone of the place, or empty for the phone's zone. */
+    var zoneId: String
+        get() = p.getString("zone", "") ?: ""
+        set(v) { p.edit().putString("zone", v).apply(); Zones.id = v }
+
+    /** Sets the place in one go, remembering it in the recent list. */
+    fun setPlace(c: City) {
+        place = c.name; lat = c.lat; lng = c.lng; wxAt = 0L
+        zoneId = if (c.zone.isEmpty() || c.zone == java.time.ZoneId.systemDefault().id) "" else c.zone
+        val list = (listOf(c) + recent().filter { it.name != c.name || it.region != c.region }).take(6)
+        val a = org.json.JSONArray()
+        for (r in list) a.put(org.json.JSONObject().put("n", r.name).put("r", r.region).put("la", r.lat).put("lo", r.lng).put("z", r.zone))
+        p.edit().putString("recent", a.toString()).apply()
+    }
+
+    /** Places chosen before, newest first. */
+    fun recent(): List<City> = runCatching {
+        val a = org.json.JSONArray(p.getString("recent", "[]"))
+        (0 until a.length()).map { val o = a.getJSONObject(it); City(o.getString("n"), o.getDouble("la"), o.getDouble("lo"), o.optString("r"), o.optString("z")) }
+    }.getOrDefault(emptyList())
+
+    /** The phone's own position: the phone's time zone. */
+    fun setHere(la: Double, lo: Double, name: String = "My location") {
+        place = name; lat = la; lng = lo; wxAt = 0L; zoneId = ""
+    }
+
+    var travelCheckedAt: Long
+        get() = p.getLong("travel_at", 0L)
+        set(v) = p.edit().putLong("travel_at", v).apply()
 
     /** Earlier versions kept one method for Fajr and Isha together. */
     private val legacyMethod: Method

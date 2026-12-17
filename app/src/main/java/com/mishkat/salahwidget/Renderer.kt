@@ -45,7 +45,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     }
 
     private fun fmt(ms: Long, h24: Boolean): String {
-        val z = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        val z = java.time.Instant.ofEpochMilli(ms).atZone(Zones.current)
         val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }
         return "%d:%02d".format(h, z.minute)
     }
