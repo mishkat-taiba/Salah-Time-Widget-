@@ -20,7 +20,9 @@ fetch() { # name media clip
       mv /tmp/a.bin "$dest"; echo "adhan: $name from $u ($size bytes)"; return 0
     fi
   done
-  echo "::warning::adhan: could not fetch $name (media $media, clip $clip)"
+  local code; code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "https://sms.cam.ac.uk/media/$media")
+  local hrefs; hrefs=$(printf '%s' "$page" | grep -oE 'href="[^"]*"' | grep -iE 'download|clip|mp3|media' | head -12 | tr '\n' ' ')
+  echo "::warning::adhan: could not fetch $name (page $code, ${#page} bytes) links: $hrefs"
 }
 fetch adhan_hamed_fajr 1145011 1145018
 fetch adhan_said 1144927 1144934
