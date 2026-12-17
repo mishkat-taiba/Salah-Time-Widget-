@@ -206,9 +206,14 @@ class MainActivity : Activity(), SensorEventListener {
         // Compact table: tight columns so six times fit on a phone. Columns keep their full width;
         // only if they still do not fit (very large text) does the table scroll sideways.
         val cardPad = 6
-        val w = ui.colDp(listOf("12:33") + keys.map { names.getValue(it) }, Tok.LABEL, gap = 8)
+        // Each column as wide as its own heading or its widest time, plus a gap
+        val sample = PrayerCalc.allOfDay(month.atDay(1).toEpochDay(), prefs).associateBy { it.key }
+        val widths = keys.map { k ->
+            val t = sample[k]?.let { Fmt.time(this, it.at) } ?: "12:33"
+            maxOf(ui.colDp(listOf(names.getValue(k)), Tok.CAPTION, gap = 8), ui.colDp(listOf(t.replace(Regex("\\d"), "0")), Tok.LABEL, gap = 8))
+        }
         val first = ui.colDp(listOf("30 We"), Tok.LABEL, gap = 6)
-        val needPx = ui.px(first + w * keys.size + 8 + 2 * cardPad)
+        val needPx = ui.px(first + widths.sum() + 8 + 2 * cardPad)
         val roomPx = resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE)
         val scroll = needPx > roomPx
         val holder = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(cardPad), ui.px(2), ui.px(cardPad), ui.px(2)) }
@@ -217,8 +222,10 @@ class MainActivity : Activity(), SensorEventListener {
             holder.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(card, ViewGroup.LayoutParams(needPx - ui.px(2 * cardPad), ViewGroup.LayoutParams.WRAP_CONTENT)) })
         } else holder.addView(card, ui.lp())
         col.addView(holder, ui.lp())
-        val cw = if (scroll) w else 0
-        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, first, Tok.LABEL, header = true, col = cw, pad = 4)
+        // Spare room is shared out so the columns spread across the card
+        val spare = if (scroll) 0 else ((roomPx - needPx) / resources.displayMetrics.density / keys.size).toInt()
+        val cw = widths.map { it + spare }
+        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, first, Tok.LABEL, header = true, pad = 4, cols = cw)
         val todayEd = PrayerCalc.today(System.currentTimeMillis())
         for (d in 1..month.lengthOfMonth()) {
             val ed = month.atDay(d).toEpochDay()
@@ -226,7 +233,7 @@ class MainActivity : Activity(), SensorEventListener {
             if (d == 1 || h.first == 1) ui.tableLabel(card, (if (h.first == 1) "1 " else "") + "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
             val all = PrayerCalc.allOfDay(ed, prefs).associateBy { it.key }
             val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en)).take(2)
-            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, col = cw, pad = 4)
+            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, pad = 4, cols = cw)
         }
         if (scroll) ui.caption(col, "Swipe the table sideways for more times.")
         ui.accentLink(col, "Save as PDF") {

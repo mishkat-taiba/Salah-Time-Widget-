@@ -38,8 +38,11 @@ object Weather {
     /** Plain GET returning the body, or null. Network: call off the main thread. */
     fun get(url: String): String? {
         val con = URL(url).openConnection() as HttpURLConnection
-        con.connectTimeout = 8000
-        con.readTimeout = 8000
+        con.connectTimeout = 10000
+        con.readTimeout = 20000
+        // Some services (OpenStreetMap's Overpass) turn away requests that do not say who is asking
+        con.setRequestProperty("User-Agent", "SalahWidget/1.0 (Android; github.com/mishkat-taiba/Salah-Time-Widget-)")
+        con.setRequestProperty("Accept", "application/json")
         return try { if (con.responseCode == 200) con.inputStream.bufferedReader().use { it.readText() } else null } catch (e: Exception) { null } finally { con.disconnect() }
     }
 
