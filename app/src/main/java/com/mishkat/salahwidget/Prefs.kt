@@ -221,6 +221,12 @@ class Prefs(context: Context) {
         e.apply(); return true
     }
 
+    /** 0 follow the phone, 1 12-hour, 2 24-hour. */
+    var timeFormat: Int
+        get() = p.getInt("time_fmt", 0)
+        set(v) = p.edit().putInt("time_fmt", v).apply()
+    fun is24(context: Context): Boolean = when (timeFormat) { 1 -> false; 2 -> true; else -> android.text.format.DateFormat.is24HourFormat(context) }
+
     var theme: Int
         get() = p.getInt("theme", 0).coerceIn(0, THEME_NAMES.size - 1)
         set(v) = p.edit().putInt("theme", v).apply()

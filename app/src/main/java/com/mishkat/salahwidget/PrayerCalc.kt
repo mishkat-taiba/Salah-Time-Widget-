@@ -141,6 +141,21 @@ object PrayerCalc {
         )
     }
 
+    /** Today's Fajr under one authority, before fine-tuning, for the choice list. */
+    fun fajrWith(epochDay: Long, prefs: Prefs, m: Method): Long? =
+        event(epochDay, prefs.lat * RAD, prefs.lng, -1) { m.fajr }?.let { roundUp(epochDay * DAY + it * 3_600_000.0) }
+
+    /** Today's Isha for a choice (a Method name, ISHA_RED or ISHA_WHITE), before Ramadan delay and fine-tuning. */
+    fun ishaWith(epochDay: Long, prefs: Prefs, choice: String): Long? {
+        val m = runCatching { Method.valueOf(choice) }.getOrNull()
+        if (m != null && m.ishaMinutes > 0) {
+            val sunset = event(epochDay, prefs.lat * RAD, prefs.lng, 1) { horizon(prefs) } ?: return null
+            return roundUp(epochDay * DAY + sunset * 3_600_000.0) + m.ishaMinutes * 60_000L
+        }
+        val angle = when (choice) { ISHA_RED -> RED_TWILIGHT_ANGLE; ISHA_WHITE -> WHITE_TWILIGHT_ANGLE; else -> m?.isha ?: 17.0 }
+        return event(epochDay, prefs.lat * RAD, prefs.lng, 1) { angle }?.let { roundUp(epochDay * DAY + it * 3_600_000.0) }
+    }
+
     /** When Maghrib's time ends, shown only with a fixed-interval Isha (otherwise it is Isha itself). */
     fun maghribEnds(epochDay: Long, prefs: Prefs): Point? {
         if (!prefs.ishaFixed) return null

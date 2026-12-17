@@ -67,7 +67,6 @@ class SettingsActivity : Activity() {
             "weather" -> weather(col)
             "model" -> model(col)
             "appearance" -> appearance(col)
-            "theme" -> theme(col)
             "about" -> about(col)
             "notify" -> notifications(col)
             "silent" -> silent(col)
@@ -143,9 +142,9 @@ class SettingsActivity : Activity() {
         ui.navRow(c, "Quick setup by madhhab", caption = "Sets Asr, Isha and Maghrib in one step") { open("quick") }
         ui.section(col, "Times")
         val c2 = ui.card(col)
-        ui.navRow(c2, "Fajr", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
+        ui.navRow(c2, "Fajr begins", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
         ui.segRow(c2, "Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0, "Standard: Shafi'i, Maliki, Hanbali") { prefs.hanafiAsr = it == 1 }
-        ui.navRow(c2, "Isha", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
+        ui.navRow(c2, "Isha begins", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
         if (prefs.ishaFixed) {
             ui.segRow(c2, "Maghrib ends at", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Twilight that ends Maghrib. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
         }
@@ -176,22 +175,31 @@ class SettingsActivity : Activity() {
     }
 
     private fun fajr(col: LinearLayout) {
-        ui.header(col, "Fajr", backAction())
+        ui.header(col, "Fajr begins", backAction())
+        ui.subtitle(col, "When true dawn starts. Times are for today in ${prefs.place}.")
+        val today = PrayerCalc.today(System.currentTimeMillis())
         val c = ui.card(col)
-        for (m in Method.values()) ui.choiceRow(c, m.label, prefs.fajrAuth == m) { prefs.fajrAuth = m; back() }
+        for (m in Method.values().sortedBy { PrayerCalc.fajrWith(today, prefs, it) ?: 0L }) {
+            val t = PrayerCalc.fajrWith(today, prefs, m)?.let { Fmt.time(this, it) } ?: ""
+            ui.choiceRow(c, m.label, prefs.fajrAuth == m, value = t) { prefs.fajrAuth = m; back() }
+        }
+        ui.caption(col, "Fajr ends at sunrise. Earlier times come from authorities that take dawn to begin when the sun is further below the horizon.")
     }
 
     private fun isha(col: LinearLayout) {
-        ui.header(col, "Isha", backAction())
+        ui.header(col, "Isha begins", backAction())
+        ui.subtitle(col, "Times are for today in ${prefs.place}, before any Ramadan delay.")
+        val today = PrayerCalc.today(System.currentTimeMillis())
+        fun at(choice: String) = PrayerCalc.ishaWith(today, prefs, choice)?.let { Fmt.time(this, it) } ?: ""
         ui.section(col, "By twilight")
         val c = ui.card(col)
-        ui.choiceRow(c, "Red twilight", prefs.ishaAuth == ISHA_RED, "Shafi'i, Maliki, Hanbali") { prefs.ishaAuth = ISHA_RED; back() }
-        ui.choiceRow(c, "White twilight (Hanafi)", prefs.ishaAuth == ISHA_WHITE, "Imam Abu Hanifa") { prefs.ishaAuth = ISHA_WHITE; back() }
+        ui.choiceRow(c, "Red twilight", prefs.ishaAuth == ISHA_RED, "Shafi'i, Maliki, Hanbali", at(ISHA_RED)) { prefs.ishaAuth = ISHA_RED; back() }
+        ui.choiceRow(c, "White twilight (Hanafi)", prefs.ishaAuth == ISHA_WHITE, "Imam Abu Hanifa", at(ISHA_WHITE)) { prefs.ishaAuth = ISHA_WHITE; back() }
         ui.section(col, "By authority")
         val c2 = ui.card(col)
         for (m in Method.values()) {
             val note = if (m.ishaMinutes > 0) "${m.ishaMinutes} min after Maghrib. Maghrib's own time ends earlier" else null
-            ui.choiceRow(c2, m.label, prefs.ishaAuth == m.name, note) { prefs.ishaAuth = m.name; back() }
+            ui.choiceRow(c2, m.label, prefs.ishaAuth == m.name, note, at(m.name)) { prefs.ishaAuth = m.name; back() }
         }
     }
 
@@ -214,7 +222,7 @@ class SettingsActivity : Activity() {
         ui.header(col, "Widget", backAction())
         ui.section(col, "Extra times in the row")
         val c = ui.card(col)
-        val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Maghrib ends", "midnight" to "Midnight", "lastthird" to "Last third")
+        val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Maghrib ends (Shafaq)", "midnight" to "Midnight", "lastthird" to "Last third")
         val keys = EXTRA_KEYS.filter { it != "maghribend" || prefs.ishaFixed }
         val chosen = keys.count { prefs.shows(it) }
         for (k in keys) {
@@ -266,14 +274,12 @@ class SettingsActivity : Activity() {
 
     private fun appearance(col: LinearLayout) {
         ui.header(col, "Appearance", backAction())
+        ui.section(col, "Theme")
         val c = ui.card(col)
-        ui.navRow(c, "Theme", THEME_NAMES[prefs.theme]) { open("theme") }
-    }
-
-    private fun theme(col: LinearLayout) {
-        ui.header(col, "Theme", backAction())
-        val c = ui.card(col)
-        THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.theme == i) { prefs.theme = i; back() } }
+        THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.theme == i) { prefs.theme = i; render() } }
+        ui.section(col, "Time")
+        val t = ui.card(col)
+        ui.segRow(t, "Clock", listOf("Phone", "12-hour", "24-hour"), prefs.timeFormat, "For the app and the widget") { prefs.timeFormat = it }
     }
 
     private fun about(col: LinearLayout) {

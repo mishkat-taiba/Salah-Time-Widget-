@@ -20,7 +20,7 @@ import android.widget.TextView
 object Fmt {
     fun time(context: android.content.Context, ms: Long): String {
         val z = java.time.Instant.ofEpochMilli(ms).atZone(Zones.current)
-        val h = if (android.text.format.DateFormat.is24HourFormat(context)) z.hour else (z.hour + 11) % 12 + 1
+        val h = if (Prefs(context).is24(context)) z.hour else (z.hour + 11) % 12 + 1
         return "%d:%02d".format(h, z.minute)
     }
 }
@@ -166,8 +166,8 @@ class Ui(val a: Activity) {
         val sw = Switch(a).apply {
             isChecked = on; isEnabled = enabled
             val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(p.card, p.muted))
-            trackTintList = ColorStateList(states, intArrayOf(p.accent, p.ctrl))
+            thumbTintList = ColorStateList(states, intArrayOf(p.accent, p.muted))
+            trackTintList = ColorStateList(states, intArrayOf(muted(p.accent, 0.45f), p.ctrl))
             setOnCheckedChangeListener { _, v -> onChange(v) }
         }
         row.addView(sw)
@@ -252,8 +252,9 @@ class Ui(val a: Activity) {
     }
 
     /** A list row with a tick on the chosen item (used on choice pages instead of drop-downs). */
-    fun choiceRow(card: LinearLayout, label: String, chosen: Boolean, caption: String? = null, onClick: () -> Unit): View {
+    fun choiceRow(card: LinearLayout, label: String, chosen: Boolean, caption: String? = null, value: String = "", onClick: () -> Unit): View {
         val (row, _) = rowShell(label, caption)
+        if (value.isNotEmpty()) row.addView(text(value, Tok.BODY, p.muted).apply { fontFeatureSettings = "tnum"; setPadding(0, 0, px(10), 0) })
         row.addView(text(if (chosen) "\u2713" else "", 17f, p.accent).apply { minWidth = px(20); gravity = Gravity.END })
         row.setOnClickListener { onClick() }
         addRow(card, row); return row

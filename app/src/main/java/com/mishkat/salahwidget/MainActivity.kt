@@ -193,7 +193,7 @@ class MainActivity : Activity(), SensorEventListener {
         val keys = if (wide) listOfNotNull("fajr", "sunrise", "duha", "dhuhr", "asr", "maghrib", if (prefs.ishaFixed) "maghribend" else null, "isha", "midnight", "lastthird")
                    else listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
         val names = mapOf("fajr" to "Fajr", "sunrise" to "Sunrise", "duha" to "Duha", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib",
-            "maghribend" to "Mgh ends", "isha" to "Isha", "midnight" to "Midnight", "lastthird" to "Last \u2153")
+            "maghribend" to "Shafaq", "isha" to "Isha", "midnight" to "Midnight", "lastthird" to "Last \u2153")
         val card = ui.card(col)
         ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, 50, Tok.LABEL, header = true)
         val todayEd = PrayerCalc.today(System.currentTimeMillis())

@@ -136,7 +136,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             // Everything keeps its proportions: type follows the widget's width (designed at 380 dp).
             val fit = (wDp / 380f).coerceIn(0.55f, 1f) // only ever shrink
             val scale = prefs.textScale() * fit
-            val h24 = DateFormat.is24HourFormat(context)
+            val h24 = prefs.is24(context)
+            val clockFormat = if (h24) "H:mm" else "h:mm"
+            v.setCharSequence(R.id.clock, "setFormat12Hour", clockFormat)
+            v.setCharSequence(R.id.clock, "setFormat24Hour", clockFormat)
             val zone = Zones.current
             val density = context.resources.displayMetrics.density
             val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale)
