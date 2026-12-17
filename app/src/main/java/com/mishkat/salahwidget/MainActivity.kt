@@ -504,7 +504,8 @@ class MainActivity : Activity(), SensorEventListener {
         col.addView(ui.text(o.arabic, 22f, ui.p.accent).apply {
             setPadding(ui.px(4), 0, 0, ui.px(2))
             // left-aligned like the rest of the page
-            textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_ANY_RTL
+            gravity = Gravity.LEFT; textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }, ui.lp())
         ui.subtitle(col, o.whenText)
         fun block(title: String, body: String) {
