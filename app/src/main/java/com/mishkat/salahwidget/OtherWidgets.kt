@@ -39,6 +39,19 @@ object OtherWidgets {
         return Base(v, wDp, hDp, density, theme, ink, r)
     }
 
+    /** A 1x1's contents sit inside the square box, centred, however tall the cell. Returns the square's side in dp. */
+    private fun square(b: Base): Float {
+        val side = minOf(b.wDp, b.hDp).toFloat()
+        val inset = 0.1f * side
+        val px = { d: Float -> (d * b.density).toInt() }
+        b.v.setViewPadding(R.id.content, px((b.wDp - side) / 2 + inset), px((b.hDp - side) / 2 + inset),
+            px((b.wDp - side) / 2 + inset), px((b.hDp - side) / 2 + inset))
+        return side
+    }
+
+    /** Text in a 1x1 is sized from the box, not the phone's font size, so it never spills out. */
+    private fun size(v: RemoteViews, id: Int, dp: Float) = v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp)
+
     private fun open(context: Context, code: Int, tab: String) = PendingIntent.getActivity(context, code,
         Intent(context, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -71,13 +84,15 @@ object OtherWidgets {
     }
 
     fun ring(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
-        val b = base(context, manager, id, prefs, R.layout.widget_ring, 72, 90)
+        val b = base(context, manager, id, prefs, R.layout.widget_ring, 76, 90)
         val v = b.v
+        val side = square(b)
+        val ringDp = 0.54f * side
         val now = System.currentTimeMillis()
         val sp = span(now, prefs)
         val frac = if (sp.to > sp.from) ((now - sp.from).toFloat() / (sp.to - sp.from)) else 0f
         val colour = b.ink.fill
-        v.setImageViewBitmap(R.id.ring_img, b.r.ring((48 * b.density).toInt(), frac, colour))
+        v.setImageViewBitmap(R.id.ring_img, b.r.ring((ringDp * b.density).toInt(), frac, colour))
         val left = (sp.to - now).coerceAtLeast(0)
         // Over an hour: hours and minutes, redrawn each minute. Under an hour: minutes and seconds, ticking.
         if (left >= 3_600_000L) {
@@ -93,6 +108,8 @@ object OtherWidgets {
             v.setViewVisibility(R.id.ring_text, View.GONE)
         }
         v.setTextViewText(R.id.ring_name, sp.name)
+        size(v, R.id.ring_text, 0.26f * ringDp); size(v, R.id.ring_chrono, 0.23f * ringDp); size(v, R.id.ring_name, 0.16f * side)
+        v.setViewPadding(R.id.ring_name, 0, (0.05f * side * b.density).toInt(), 0, 0)
         for (t in intArrayOf(R.id.ring_text, R.id.ring_chrono, R.id.ring_name)) v.setTextColor(t, b.ink.ink)
         v.setOnClickPendingIntent(R.id.root1, open(context, 4000 + id, if (prefs.ringTarget == 0) "prepare" else "prayers"))
         return v
@@ -103,17 +120,18 @@ object OtherWidgets {
         "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhul Qa'dah", "Dhul Hijjah")
 
     fun hijri(context: Context, id: Int, prefs: Prefs): RemoteViews {
-        val b = base(context, AppWidgetManager.getInstance(context), id, prefs, R.layout.widget_hijri, 72, 90)
+        val b = base(context, AppWidgetManager.getInstance(context), id, prefs, R.layout.widget_hijri, 76, 90)
         val v = b.v
+        val side = square(b)
         val h = PrayerCalc.hijriNow(System.currentTimeMillis(), prefs)
         if (prefs.hijriArabic) {
             v.setTextViewText(R.id.h_month, Arabic.MONTHS[h.second])
             v.setTextViewText(R.id.h_day, Arabic.digits(h.first))
             v.setTextViewText(R.id.h_year, Arabic.digits(h.third))
             // Arabic set a little larger, to match the Latin in weight
-            v.setTextViewTextSize(R.id.h_month, TypedValue.COMPLEX_UNIT_SP, 14f)
-            v.setTextViewTextSize(R.id.h_year, TypedValue.COMPLEX_UNIT_SP, 13f)
+            size(v, R.id.h_month, 0.18f * side); size(v, R.id.h_day, 0.38f * side); size(v, R.id.h_year, 0.16f * side)
         } else {
+            size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.40f * side); size(v, R.id.h_year, 0.15f * side)
             v.setTextViewText(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
             v.setTextViewText(R.id.h_day, h.first.toString())
             v.setTextViewText(R.id.h_year, h.third.toString())
@@ -149,6 +167,10 @@ object OtherWidgets {
             white = { ed -> PrayerCalc.hijri(ed, prefs).let { IslamicDates.whiteDay(it.second, it.first) } },
             greg = { ed -> LocalDate.ofEpochDay(ed).dayOfMonth }))
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
+        v.setInt(R.id.logo, "setColorFilter", b.ink.fill)
+        v.setOnClickPendingIntent(R.id.logo, PendingIntent.getActivity(context, 6500 + id,
+            Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         return v
     }
 }

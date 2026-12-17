@@ -12,11 +12,12 @@
         android:scaleType="fitCenter" />
 
     <LinearLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="4dp">
+        android:padding="0dp">
 
         <TextView
             android:id="@+id/h_month"

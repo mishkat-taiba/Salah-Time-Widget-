@@ -360,7 +360,7 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
 
     /** The widget's look: Clear, Glass, Solid (set values) or Custom (the four sliders). */
     var look: Int
-        get() = p.getInt(rk("look"), 0).coerceIn(0, LOOK_CUSTOM)
+        get() = p.getInt(rk("look"), LOOK_SOLID).coerceIn(0, LOOK_CUSTOM)
         set(v) = p.edit().putInt(wk("look"), v.coerceIn(0, LOOK_CUSTOM)).apply()
     /** Moving a slider: keep what shows now as the starting point, then switch to Custom. */
     private fun toCustom() {
@@ -433,6 +433,7 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         set(v) = p.edit().putBoolean("adhan_dua", v).apply()
 
     companion object Looks {
+        const val LOOK_SOLID = 2
         const val LOOK_CUSTOM = 3
         val LOOK_NAMES = listOf("Clear", "Glass", "Solid", "Custom")
         /** whole widget, clock and weather, times row, prayer bar */

@@ -328,9 +328,17 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setViewVisibility(R.id.gap1, if (showTop && stripTop) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap2, if (showBar && (showTop || stripTop)) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap3, if (stripAfterBar) View.VISIBLE else View.GONE)
+            // With no clock anchoring the top, the spare height is shared evenly above, between and below the sections
             val single = order.size == 1
-            v.setViewVisibility(R.id.gap_top, if (single) View.VISIBLE else View.GONE)
-            v.setViewVisibility(R.id.gap_bot, if (single) View.VISIBLE else View.GONE)
+            val spread = single || !showTop
+            v.setViewVisibility(R.id.gap_top, if (spread) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.gap_bot, if (spread) View.VISIBLE else View.GONE)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                // the same base height as the gap between sections, so all three spaces come out equal
+                val base = if (spread && !single) 12f else 0f
+                v.setViewLayoutHeight(R.id.gap_top, base, TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutHeight(R.id.gap_bot, base, TypedValue.COMPLEX_UNIT_DIP)
+            }
 
             // The row of times
             val cells = s.strip.map { p ->

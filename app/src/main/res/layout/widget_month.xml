@@ -21,8 +21,21 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="bottom"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
+
+            <!-- The small Mawqut mark: opens this widget's settings -->
+            <ImageView
+                android:id="@+id/logo"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginStart="-7dp"
+                android:layout_marginTop="-7dp"
+                android:layout_marginBottom="-7dp"
+                android:layout_marginEnd="-1dp"
+                android:contentDescription="Widget settings"
+                android:padding="7dp"
+                android:src="@drawable/ic_notify" />
 
             <TextView
                 android:id="@+id/m_title"

@@ -283,7 +283,8 @@ open class SettingsActivity : Activity() {
         }
 
         // What it shows
-        val c2 = ui.card(col, 8)
+        // the Hijri month has only one thing to show: no card for it
+        val c2 = if (kind == Kind.MONTH) LinearLayout(this) else ui.card(col, 8)
         val sections = listOf("Clock and weather", "Times row", "Prayer bar")
         when (kind) {
             Kind.FULL -> ui.segRow(c2, "Under the clock", listOf("Times", "Bar"), if (prefs.barFirst) 1 else 0, info = "Which comes first below the clock: the row of times, or the prayer bar.") { prefs.barFirst = it == 1; refreshPreview() }
@@ -297,7 +298,7 @@ open class SettingsActivity : Activity() {
             Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Next event", "Fast"), prefs.ringTarget,
                 info = "Prayer: the next of the five prayers. Next event: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
             Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
-            Kind.MONTH -> ui.navRow(c2, "Shows", "This Hijri month") {}
+            Kind.MONTH -> {}
         }
         if (showsBar) {
             ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, info = "Single: from this prayer to the next. Stages: the bar split at sunrise and Duha by day, and at midnight and the last third by night.") { prefs.timeline = it; refreshPreview() }
