@@ -95,7 +95,6 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     /** Where a long name may break onto a second line. */
     private fun breakName(n: String): List<String> = when (n) {
-        "Maghrib ends" -> listOf("Shafaq")
         "Midnight" -> listOf("Mid-", "night")
         "Sunrise" -> listOf("Sun-", "rise")
         "Maghrib" -> listOf("Magh-", "rib")

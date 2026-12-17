@@ -204,7 +204,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
             // The row of times
             val cells = s.strip.map { p ->
-                val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); else -> listOf(p.name) }
+                val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); "maghribend" -> listOf("Shafaq"); else -> listOf(p.name) }
                 val mark = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
                     s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> 0x47000000
