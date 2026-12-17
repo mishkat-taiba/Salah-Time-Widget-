@@ -77,10 +77,19 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun handle(i: Intent?) {
+        // Hooks for the automated screenshot run (tools/screens/shoot.sh)
+        if (i != null && i.hasExtra("qa")) {
+            val pf = Prefs(this)
+            i.getIntExtra("qa_theme", -1).takeIf { it >= 0 }?.let { pf.theme = it }
+            when (val st = i.getIntExtra("qa_setup", 0)) { 0 -> { pf.setupDone = true; setupStep = 0 } else -> setupStep = st }
+            sub = i.getStringExtra("qa_sub")
+            i.getStringExtra("qa_settings")?.let { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", it)) }
+            i.removeExtra("qa")
+        }
         when (val t = i?.getStringExtra("tab")) {
             null -> {}
             "prepare" -> { tab = "prayers"; sub = "prepare" }
-            else -> { tab = t; sub = null }
+            else -> { tab = t; if (intent?.hasExtra("qa_sub") != true) sub = null }
         }
         i?.removeExtra("tab")
     }
