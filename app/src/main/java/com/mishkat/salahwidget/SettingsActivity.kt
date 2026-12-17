@@ -249,7 +249,8 @@ open class SettingsActivity : Activity() {
         holder.addView(frame, android.widget.LinearLayout.LayoutParams(pw, ph))
         col.addView(holder, ui.lp().apply { bottomMargin = ui.px(4) })
         previewFrame = frame
-        refreshPreview()
+        // drawn at once, so the page never shows an empty preview while it is redrawn
+        drawPreview()
 
         val main = kind == Kind.FULL || kind == Kind.TWO || kind == Kind.ONE
         // Which sections this widget shows
@@ -293,8 +294,8 @@ open class SettingsActivity : Activity() {
                 else ui.navRow(c2, "Bottom", sections[bottomOpts[0]]) {}
             }
             Kind.ONE -> ui.dropRow(c2, "Shows", sections.drop(1), prefs.oneShows - 1) { prefs.oneShows = it + 1; render() }
-            Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Any time", "Fast"), prefs.ringTarget,
-                info = "Prayer: the next of the five prayers. Any time: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
+            Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Next event", "Fast"), prefs.ringTarget,
+                info = "Prayer: the next of the five prayers. Next event: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
             Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
             Kind.MONTH -> ui.navRow(c2, "Shows", "This Hijri month") {}
         }

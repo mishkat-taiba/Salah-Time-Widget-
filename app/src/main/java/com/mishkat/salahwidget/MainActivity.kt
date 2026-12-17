@@ -716,7 +716,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             ui.tableRow(card, listOf(name) + cells, 0, Tok.LABEL, col = cw)
         }
-        ui.caption(col, "Nothing is averaged in the app. Best match, the default source, is Open-Meteo's own blend.")
+        ui.caption(col, "Each model's own forecast, not averaged. Open-Meteo Auto, the default, uses the highest-resolution of these for your location at each point of the forecast.")
     }
 
     /** Wind direction as one of eight compass points: where the wind comes from. */

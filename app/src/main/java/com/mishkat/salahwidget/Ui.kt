@@ -291,8 +291,15 @@ class Ui(val a: Activity) {
      * A control too wide to sit beside its label goes under it, at the right. The label then keeps the
      * full width, so it never breaks inside a word.
      */
+    /** Whether the label side (with its (i)) and the control fit side by side, from their measured widths. */
+    private fun fits(left: View, control: View): Boolean {
+        val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        left.measure(spec, spec); control.measure(spec, spec)
+        return left.measuredWidth + px(12) + control.measuredWidth <= rowRoom
+    }
+
     private fun place(row: LinearLayout, left: LinearLayout, label: String, control: View, controlPx: Float, extra: Float = 0f) {
-        if (labelPx(label) + extra + controlPx + px(16) <= rowRoom) { row.addView(control); return }
+        if (fits(left, control)) { row.addView(control); return }
         row.removeView(left)
         val stack = vertical()
         stack.addView(left, lp())
@@ -452,7 +459,7 @@ class Ui(val a: Activity) {
         // first tighten; if that is still not enough, the control goes under the label. Nothing is cut.
         val dot = if (info != null) px(30).toFloat() else 0f
         fun segPx(pad: Int) = options.sumOf { (measure(it, Tok.LABEL) + px(2 * pad)).toDouble() }.toFloat() + px(6)
-        val segPad = if (labelPx(label) + dot + segPx(12) + px(16) <= rowRoom) 12 else 8
+        val segPad = 12
         val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
         val views = options.mapIndexed { i, o ->
             text(o, Tok.LABEL, p.muted).apply {
@@ -462,6 +469,8 @@ class Ui(val a: Activity) {
         }
         views.forEach { seg.addView(it, lp(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP - 6))) }
         paintSeg(seg, selected)
+        // measured: if it doesn't fit as it is, tighten the segments before moving them under the label
+        if (!fits(left, seg)) for (i in 0 until seg.childCount) seg.getChildAt(i).setPadding(px(8), 0, px(8), 0)
         place(row, left, label, seg, segPx(segPad), dot)
         addRow(card, row); return row
     }

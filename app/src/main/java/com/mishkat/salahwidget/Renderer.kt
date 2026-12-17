@@ -154,7 +154,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
      */
     private fun layoutStrip(widthPx: Int, cells: List<Cell>): StripLayout {
         val inner = widthPx - 2 * sidePad
-        val minGap = dp(4f)
+        // at least 8 dp between columns; tighter than that, short names read better than full ones touching
+        val minGap = dp(8f)
         fun total(row: List<Cell>, k: Float) = row.sumOf { colWidth(it, k, k, k).toDouble() }.toFloat() + minGap * (row.size - 1)
         // 1: full names, shrinking to 90%. 2: short names (FJR, DHR...), again to 90%. 3: drop the last extra, retry.
         var row = cells
@@ -336,7 +337,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             c.drawText(s, x, yy, p)
         }
         val ny = dp(8f) - nameDone.ascent()
-        pts.forEachIndexed { i, p -> place(if (i < nextIdx) nameDone else if (i == nextIdx) nameNext else nameLater, p.name, i, ny) }
+        // prayers in white, the times between them faded, as in the row of times
+        pts.forEachIndexed { i, p -> place(if (p.salah) nameDone else nameLater, p.name, i, ny) }
         val barTop = ny + nameDone.descent() + dp(6f)
         val gap = dp(5f)
         for (i in 0 until seg) {

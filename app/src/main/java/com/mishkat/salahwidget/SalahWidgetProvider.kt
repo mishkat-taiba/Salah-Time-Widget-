@@ -385,7 +385,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.panel_bg, "setColorFilter", panelColor)
                 v.setViewVisibility(R.id.head_row, View.VISIBLE)
                 v.setViewVisibility(R.id.foot_row, View.GONE)
-                v.setTextViewText(R.id.head_next, "Next: ${s.stages[s.stageNext].name}")
+                // reads as a sentence: "Midnight in 2:02:52", the name in white, the countdown in the accent
+                v.setTextViewText(R.id.head_next, s.stages[s.stageNext].let { if (it.key == "maghribend") "Shafaq" else it.name })
                 v.setTextViewText(R.id.cd_label_t, "in")
                 v.setChronometer(R.id.chrono_t, elapsedBase(s.stages[s.stageNext].at), null, true)
                 v.setChronometerCountDown(R.id.chrono_t, true)
@@ -430,8 +431,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.fast_bg, "setImageAlpha", (barShadeEff * 255 / 100).coerceIn(0, 255))
             } else v.setViewVisibility(R.id.fast_box, View.GONE)
             // Panel text in the theme's ink (dark on Paper, light elsewhere)
-            for (t in intArrayOf(R.id.head_next, R.id.chrono_t, R.id.fast_time)) v.setTextColor(t, barLook.ink)
-            for (t in intArrayOf(R.id.cd_label_t, R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, barLook.inkSoft)
+            for (t in intArrayOf(R.id.head_next, R.id.fast_time)) v.setTextColor(t, barLook.ink)
+            for (t in intArrayOf(R.id.cd_label_t, R.id.chrono_t)) v.setTextColor(t, barLook.fill)
+            for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, barLook.inkSoft)
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)

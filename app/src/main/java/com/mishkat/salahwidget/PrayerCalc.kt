@@ -240,7 +240,8 @@ object Schedule {
         if (iqamaFor == null && prefs.timeline == 1) {
             // Between the last prayer and the next, every point in between splits the bar: sunrise and Duha
             // after Fajr, Shafaq after Maghrib (if Maghrib runs to its end), midnight and the last third after Isha.
-            fun between(p: Point) = p.key == "sunrise" || p.key in extras || (p.key == "maghribend" && prefs.afterMaghrib == 0)
+            // every point inside the period, whatever the row shows
+            fun between(p: Point) = p.key in setOf("sunrise", "duha", "midnight", "lastthird") || (p.key == "maghribend" && prefs.afterMaghrib == 0)
             val start = full.lastOrNull { it.salah && it.at <= now }
             val end = full.firstOrNull { it.salah && it.at > now }
             if (start != null && end != null) {
