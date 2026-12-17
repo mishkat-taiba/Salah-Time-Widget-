@@ -33,7 +33,13 @@ object Tone {
  */
 data class WidgetLook(
     val panel: Int, val tint: Int, val ink: Int, val inkSoft: Int, val inkDim: Int,
-    val fill: Int, val track: Int, val plate: Int, val light: Boolean
+    val fill: Int, val track: Int, val plate: Int, val light: Boolean,
+    /** Soft halo behind drawn text and marks (0: none). */
+    val shadow: Int = if (light) 0 else 0x66000000,
+    /** Least strength of the times row's ground (light themes need one). */
+    val stripMin: Int = if (light) 88 else 0,
+    /** Thin outline round the bar's track, so it shows with no panel behind it (0: none). */
+    val outline: Int = 0
 ) {
     companion object {
         fun of(theme: Int): WidgetLook {
@@ -41,6 +47,24 @@ data class WidgetLook(
             fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
             return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), p.accent, p.line, p.plate, true)
             else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, p.accent, mix(p.card, Color.WHITE, 0.22f), p.plate, false)
+        }
+
+        /**
+         * For a section that is (nearly) see-through: the ink follows the wallpaper, with a halo
+         * behind it, and the theme only gives the accent. lightWall: the wallpaper suits dark text.
+         */
+        fun onWall(theme: Int, lightWall: Boolean): WidgetLook {
+            val p = palette(theme)
+            return if (lightWall) WidgetLook(
+                panel = 0xFFFFFFFF.toInt(), tint = 0xFFFFFFFF.toInt(),
+                ink = 0xFF15181D.toInt(), inkSoft = 0xFF30353D.toInt(), inkDim = 0xFF4A505A.toInt(),
+                fill = Tone.deep(p.accent), track = 0x2E000000, plate = 0x73FFFFFF, light = true,
+                shadow = 0x8CFFFFFF.toInt(), stripMin = 0, outline = 0x66000000)
+            else WidgetLook(
+                panel = 0xFF000000.toInt(), tint = 0xFF000000.toInt(),
+                ink = Color.WHITE, inkSoft = 0xFFE6E8EC.toInt(), inkDim = 0xFFC9CDD4.toInt(),
+                fill = p.accent, track = 0x40FFFFFF, plate = 0x4D000000, light = false,
+                shadow = 0x99000000.toInt(), stripMin = 0, outline = 0x80FFFFFF.toInt())
         }
     }
 }
@@ -62,6 +86,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     private fun text(size: Float, color: Int, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(size); this.color = color
         typeface = if (bold) this@Renderer.bold else regular
+        if (look.shadow != 0) setShadowLayer(dp(2.5f), 0f, dp(1f), look.shadow)
     }
 
     private fun fmt(ms: Long, h24: Boolean): String {
@@ -76,6 +101,11 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = track
         c.drawRoundRect(RectF(l, t, r, t + h), h / 2, h / 2, p)
+        if (look.outline != 0) {
+            val o = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = look.outline }
+            val e = dp(0.5f)
+            c.drawRoundRect(RectF(l + e, t + e, r - e, t + h - e), h / 2, h / 2, o)
+        }
         if (frac > 0f) {
             p.color = fill
             val w = ((r - l) * frac).coerceAtLeast(h)
@@ -93,7 +123,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         textSize = size
         typeface = regular
         textAlign = Paint.Align.CENTER
-        if (!look.light) setShadowLayer(dp(2.5f), 0f, dp(1f), 0x66000000)
+        if (look.shadow != 0) setShadowLayer(dp(2.5f), 0f, dp(1f), look.shadow)
     }
 
     private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
@@ -171,7 +201,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         // The row's ground: the theme's background colour at the chosen strength (light themes need it stronger)
-        val strength = if (look.light) maxOf(shade, 88) else shade
+        val strength = maxOf(shade, look.stripMin)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(strength * 255 / 100, Color.red(look.tint), Color.green(look.tint), Color.blue(look.tint)) }
         if (strength > 0) cv.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), h.toFloat()), dp(16f), dp(16f), bg)
         val nSize = nameSal * L.k
@@ -201,7 +231,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                 cv.drawText(c.time, cx, timeBase, tp)
                 if (c.salah) {
                     val half = tp.measureText(c.time) * 0.28f
-                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; if (!look.light) setShadowLayer(dp(2f), 0f, dp(1f), 0x55000000) }
+                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; if (look.shadow != 0) setShadowLayer(dp(2f), 0f, dp(1f), look.shadow) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
                 var y = timeBase - tSize * cap - nameToTime
@@ -324,7 +354,10 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val u = s / 20f
         val sun = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 210, 90) }
         val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(244, 236, 208) }
-        val cloud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        // on a light wallpaper a white cloud would vanish: grey it and give everything a soft edge
+        val onLight = look.light && look.shadow != 0
+        val cloud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (onLight) 0xFF9AA3B0.toInt() else Color.WHITE }
+        if (onLight) for (pp in listOf(sun, moon, cloud)) pp.setShadowLayer(u * 0.8f, 0f, u * 0.3f, 0x59000000)
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(170, 215, 255); strokeWidth = 1.6f * u; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
         fun cloudAt(dy: Float) {
             val path = Path()

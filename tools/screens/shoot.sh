@@ -47,14 +47,22 @@ run() { # condition size(unused) density fontscale theme
     sleep 3
     shot "set-$p"
   done
+  # A widget's own settings, with its live preview (on the emulator's wallpaper)
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId 7 >/dev/null
+  sleep 4
+  shot "widget-config"
 }
 
 # The device is 1080 px wide: density sets the width in dp (440: 393 dp, 480: 360 dp, 270: 640 dp unfolded)
+# Routine builds: the main phone size only. "[all screens]" in the commit message: every condition.
 run phone - 440 1.0 0
-run small - 480 1.0 0
-run bigfont - 440 1.3 0
-run wide - 270 1.0 0
-run paper - 440 1.0 3
-run green - 440 1.0 1
+if [ "${ALL_SCREENS:-false}" = "true" ]; then
+  run small - 480 1.0 0
+  run bigfont - 440 1.3 0
+  run wide - 270 1.0 0
+  run paper - 440 1.0 4
+  run green - 440 1.0 2
+fi
 adb shell wm size reset; adb shell wm density reset
 cd "$OUT" && zip -qr ../screens.zip .

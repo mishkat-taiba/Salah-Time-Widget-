@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.format.DateFormat
@@ -76,6 +77,20 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 .flatMap { m.getAppWidgetIds(ComponentName(app, it)).toList() }.toIntArray()
         }
         fun placedCount(app: Context) = ids(app).size
+
+        /** Below this strength a section counts as see-through: its ink follows the wallpaper. */
+        private const val CLEAR = 30
+        /** "Keep key info readable": below KEY_MIN the bar gets a KEY_SHADE panel. */
+        private const val KEY_MIN = 15
+        private const val KEY_SHADE = 18
+
+        /** Whether the home screen wallpaper suits dark text. Android only says this for the whole wallpaper. */
+        fun lightWallpaper(context: Context): Boolean = runCatching {
+            if (android.os.Build.VERSION.SDK_INT < 27) return@runCatching false
+            val wc = android.app.WallpaperManager.getInstance(context).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM) ?: return@runCatching false
+            if (android.os.Build.VERSION.SDK_INT >= 31) (wc.colorHints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
+            else Color.luminance(wc.primaryColor.toArgb()) > 0.6f
+        }.getOrDefault(false)
 
         /** This widget as it looks now, for the live preview in its settings. */
         fun preview(context: Context, id: Int): RemoteViews =
@@ -159,8 +174,26 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setCharSequence(R.id.clock, "setFormat24Hour", clockFormat)
             val zone = Zones.current
             val density = context.resources.displayMetrics.density
-            val look = WidgetLook.of(prefs.widgetThemeResolved)
-            val r = Renderer(density, scale, FONT_FAMILIES[prefs.font], context.resources.configuration.fontScale, look)
+            val theme = prefs.widgetThemeResolved
+            val look = WidgetLook.of(theme)
+            val fam = FONT_FAMILIES[prefs.font]; val fs = context.resources.configuration.fontScale
+            val r = Renderer(density, scale, fam, fs, look)
+            // Each section: what sits behind it is the widget's box or its own panel, whichever is stronger.
+            // Under CLEAR the wallpaper shows through, so the ink follows the wallpaper instead of the theme.
+            val lightWall = lightWallpaper(context)
+            fun lookFor(back: Int) = if (back < CLEAR) WidgetLook.onWall(theme, lightWall) else look
+            val backTop = maxOf(prefs.bgOpacity, prefs.topOpacity)
+            val backStrip = maxOf(prefs.bgOpacity, prefs.stripShade)
+            val readable = prefs.keepReadable
+            // "Keep key info readable": a faint shade behind the bar when its section is see-through
+            val barShadeEff = if (readable && maxOf(prefs.bgOpacity, prefs.barShade) < KEY_MIN) KEY_SHADE else prefs.barShade
+            val backBar = maxOf(prefs.bgOpacity, barShadeEff)
+            val topLook = lookFor(backTop); val stripLook = lookFor(backStrip); val barLook = lookFor(backBar)
+            val rTop = Renderer(density, scale, fam, fs, topLook)
+            val rStrip = Renderer(density, scale, fam, fs, stripLook)
+            val rBar = Renderer(density, scale, fam, fs, barLook)
+            val today = PrayerCalc.today(now)
+            val fasting = prefs.showFastingOn(today)
             fun hm(ms: Long): String {
                 val z = Instant.ofEpochMilli(ms).atZone(zone)
                 val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }
@@ -168,7 +201,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             }
 
             val widthPx = ((wDp - 24) * density).toInt().coerceAtLeast((180 * density).toInt())
-            val fastW = if (prefs.showFasting) ((88 + 8) * density).toInt() else 0
+            val fastW = if (fasting) ((88 + 8) * density).toInt() else 0
             val barPx = widthPx - fastW
 
             // Tap anywhere: open settings
@@ -188,7 +221,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
             v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
             // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
-            val panelColor = look.panel
+            val panelColor = barLook.panel
             // The whole widget's background: the theme's sky with a few stars, at the chosen opacity
             if (prefs.bgOpacity > 0) {
                 v.setImageViewBitmap(R.id.bg_img, r.sky(wDp, hDp, prefs.bgOpacity))
@@ -201,6 +234,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             }
             // Section 1 (clock, weather, dates): its own panel, if given any opacity
             v.setInt(R.id.top_bg, "setColorFilter", look.panel)
+            // Text of the top section in its ink
+            for (t in intArrayOf(R.id.clock, R.id.wx_temp)) v.setTextColor(t, topLook.ink)
+            for (t in intArrayOf(R.id.date, R.id.wx_cond, R.id.wx_place)) v.setTextColor(t, topLook.inkSoft)
             v.setInt(R.id.top_bg, "setImageAlpha", (prefs.topOpacity * 255 / 100).coerceIn(0, 255))
             val tp = if (prefs.topOpacity > 0) (12 * density).toInt() else 0
             v.setViewPadding(R.id.top, tp, if (tp > 0) (8 * density).toInt() else 0, tp, if (tp > 0) (10 * density).toInt() else 0)
@@ -211,7 +247,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
 
             // Dates
-            val day = PrayerCalc.today(now)
+            val day = today
             val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
             val hj = runCatching { PrayerCalc.hijri(day, prefs) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
@@ -222,7 +258,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val w = Weather.saved(prefs)
             if (w != null) {
                 v.setViewVisibility(R.id.wx_icon, View.VISIBLE)
-                v.setImageViewBitmap(R.id.wx_icon, r.weatherIcon(w.code, w.day))
+                v.setImageViewBitmap(R.id.wx_icon, rTop.weatherIcon(w.code, w.day))
                 v.setTextViewText(R.id.wx_temp, "${w.temp.roundToInt()}°")
                 v.setTextViewText(R.id.wx_cond, "${Weather.word(w.code)} · H ${w.hi.roundToInt()}° L ${w.lo.roundToInt()}°")
             } else {
@@ -243,7 +279,11 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 val lines = when (p.key) { "midnight" -> listOf("Midnight"); "lastthird" -> listOf("Last ⅓"); "maghribend" -> listOf("Shafaq"); else -> listOf(p.name) }
                 val mark = when {
                     s.iqamaFor != null && p.key == s.iqamaFor.key && p.at == s.iqamaFor.at -> (Tone.deep(prefs.iqamaColor) and 0x00FFFFFF) or 0xD9000000.toInt()
-                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> if (look.light) look.plate else (look.plate and 0x00FFFFFF) or 0xB3000000.toInt()
+                    s.iqamaFor == null && s.nextSalah != null && p.key == s.nextSalah.key -> when {
+                        backStrip < CLEAR -> if (readable) stripLook.plate else (stripLook.plate and 0x00FFFFFF) or 0x26000000 // key cell shade
+                        look.light -> look.plate
+                        else -> (look.plate and 0x00FFFFFF) or 0xB3000000.toInt()
+                    }
                     else -> null
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, mark)
@@ -254,13 +294,13 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 2 * padPx + r.textViewHeight(BODY) + r.stagesHeightPx()
             else
                 2 * padPx + r.singleHeightPx() + r.textViewHeight(BODY)
-            val stripNatural = r.stripNaturalHeight(widthPx, cells)
+            val stripNatural = rStrip.stripNaturalHeight(widthPx, cells)
             val shared = maxOf(panelNatural, stripNatural)
             // The times row sits above or below the bar, as chosen
             val stripId = if (prefs.barFirst) R.id.strip_img_b else R.id.strip_img
             v.setViewVisibility(R.id.strip_img, if (prefs.barFirst) View.GONE else View.VISIBLE)
             v.setViewVisibility(R.id.strip_img_b, if (prefs.barFirst) View.VISIBLE else View.GONE)
-            v.setImageViewBitmap(stripId, r.strip(widthPx, cells, prefs.stripShade, shared))
+            v.setImageViewBitmap(stripId, rStrip.strip(widthPx, cells, prefs.stripShade, shared))
             val extra = shared - panelNatural
             v.setViewPadding(R.id.panel, 0, padPx + extra / 2, 0, padPx + extra - extra / 2)
 
@@ -274,7 +314,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewText(R.id.cd_label_t, "in")
                 v.setChronometer(R.id.chrono_t, elapsedBase(s.stages[s.stageNext].at), null, true)
                 v.setChronometerCountDown(R.id.chrono_t, true)
-                v.setImageViewBitmap(R.id.bar_img, r.stages(barPx, now, s.stages, s.stageNext, prefs, h24))
+                v.setImageViewBitmap(R.id.bar_img, rBar.stages(barPx, now, s.stages, s.stageNext, prefs, h24))
             } else {
                 val iq = s.iqamaFor != null
                 val from = if (iq) s.iqamaFor!! else s.from
@@ -283,21 +323,21 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.panel_bg, "setColorFilter", if (iq) Tone.deep(prefs.iqamaColor) else panelColor)
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
-                v.setImageViewBitmap(R.id.bar_img, r.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
+                v.setImageViewBitmap(R.id.bar_img, rBar.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
-                v.setTextColor(R.id.cd_label_b, if (iq) 0xFFD9DADE.toInt() else look.inkSoft)
-                v.setTextColor(R.id.chrono_b, if (iq) 0xFFFFFFFF.toInt() else look.ink)
+                v.setTextColor(R.id.cd_label_b, if (iq) 0xFFD9DADE.toInt() else barLook.inkSoft)
+                v.setTextColor(R.id.chrono_b, if (iq) 0xFFFFFFFF.toInt() else barLook.ink)
                 v.setChronometer(R.id.chrono_b, elapsedBase(to.at), null, true)
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
             // In the iqama window the panel stays well shaded so the countdown reads.
-            val shade = if (s.iqamaFor != null) maxOf(prefs.barShade, 70) else prefs.barShade
+            val shade = if (s.iqamaFor != null) maxOf(barShadeEff, 70) else barShadeEff
             v.setInt(R.id.panel_bg, "setImageAlpha", (shade * 255 / 100).coerceIn(0, 255))
 
             // Next fasting time, beside the bar: iftar during the day, suhoor from Maghrib until Fajr.
-            if (prefs.showFasting) {
+            if (fasting) {
                 val todayPts = PrayerCalc.dayTimes(day, prefs)
                 val (label, at) = when {
                     now < todayPts[0].at -> "Suhoor ends in" to todayPts[0].at
@@ -312,11 +352,11 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewTextSize(R.id.fast_label, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
                 v.setTextViewTextSize(R.id.fast_time, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
                 v.setInt(R.id.fast_bg, "setColorFilter", panelColor)
-                v.setInt(R.id.fast_bg, "setImageAlpha", (prefs.barShade * 255 / 100).coerceIn(0, 255))
+                v.setInt(R.id.fast_bg, "setImageAlpha", (barShadeEff * 255 / 100).coerceIn(0, 255))
             } else v.setViewVisibility(R.id.fast_box, View.GONE)
             // Panel text in the theme's ink (dark on Paper, light elsewhere)
-            for (t in intArrayOf(R.id.head_next, R.id.chrono_t, R.id.fast_time)) v.setTextColor(t, look.ink)
-            for (t in intArrayOf(R.id.cd_label_t, R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, look.inkSoft)
+            for (t in intArrayOf(R.id.head_next, R.id.chrono_t, R.id.fast_time)) v.setTextColor(t, barLook.ink)
+            for (t in intArrayOf(R.id.cd_label_t, R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, barLook.inkSoft)
             if (s.iqamaFor != null) for (t in intArrayOf(R.id.foot_from, R.id.foot_to)) v.setTextColor(t, 0xFFD9DADE.toInt())
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))

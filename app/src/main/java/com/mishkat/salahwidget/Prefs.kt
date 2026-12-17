@@ -306,21 +306,28 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     fun shows(key: String): Boolean = p.getBoolean(rk("show_$key"), key == "sunrise" || key == "lastthird")
     fun setShows(key: String, v: Boolean) = p.edit().putBoolean(wk("show_$key"), v).apply()
 
-    var showFasting: Boolean
-        get() = p.getBoolean(rk("fasting"), true)
-        set(v) = p.edit().putBoolean(wk("fasting"), v).apply()
+    /** Fasting box: 0 Ramadan only, 1 always, 2 off. */
+    var fastingMode: Int
+        get() = p.getInt(rk("fasting2"), 0).coerceIn(0, 2)
+        set(v) = p.edit().putInt(wk("fasting2"), v.coerceIn(0, 2)).apply()
+    /** Whether the fasting box shows today. */
+    fun showFastingOn(epochDay: Long): Boolean = when (fastingMode) {
+        1 -> true
+        0 -> runCatching { PrayerCalc.hijri(epochDay, this).second == 8 }.getOrDefault(false) // Ramadan
+        else -> false
+    }
 
     var font: Int
         get() = p.getInt(rk("font"), 0).coerceIn(0, FONT_NAMES.size - 1)
         set(v) = p.edit().putInt(wk("font"), v).apply()
 
-    /** Shade behind the row of times and behind the bar, 0 to 100 % */
+    /** Shade behind the row of times and behind the bar, 0 to 100 %. Moving one makes the look Custom. */
     var stripShade: Int
-        get() = p.getInt(rk("shade_strip"), 18)
-        set(v) = p.edit().putInt(wk("shade_strip"), v.coerceIn(0, 100)).apply()
+        get() = if (look == LOOK_CUSTOM) p.getInt(rk("shade_strip"), 18) else LOOKS[look][2]
+        set(v) { toCustom(); p.edit().putInt(wk("shade_strip"), v.coerceIn(0, 100)).apply() }
     var barShade: Int
-        get() = p.getInt(rk("shade_bar"), 84)
-        set(v) = p.edit().putInt(wk("shade_bar"), v.coerceIn(0, 100)).apply()
+        get() = if (look == LOOK_CUSTOM) p.getInt(rk("shade_bar"), 84) else LOOKS[look][3]
+        set(v) { toCustom(); p.edit().putInt(wk("shade_bar"), v.coerceIn(0, 100)).apply() }
     var celsius: Boolean
         get() = p.getBoolean("celsius", true)
         set(v) = p.edit().putBoolean("celsius", v).apply()
@@ -344,15 +351,38 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     fun clockSp(): Float = when (clockSize) { 0 -> 64f; 2 -> 88f; else -> 76f }
     fun textScale(): Float = when (textSize) { 0 -> 0.78f; 2 -> 1f; else -> 0.88f }
 
+    /** The widget's look: Clear, Glass, Solid (set values) or Custom (the four sliders). */
+    var look: Int
+        get() = p.getInt(rk("look"), 0).coerceIn(0, LOOK_CUSTOM)
+        set(v) = p.edit().putInt(wk("look"), v.coerceIn(0, LOOK_CUSTOM)).apply()
+    /** Moving a slider: keep what shows now as the starting point, then switch to Custom. */
+    private fun toCustom() {
+        if (look == LOOK_CUSTOM) return
+        val now = LOOKS[look]
+        p.edit().putInt(wk("op_bg"), now[0]).putInt(wk("op_top"), now[1]).putInt(wk("shade_strip"), now[2]).putInt(wk("shade_bar"), now[3])
+            .putInt(wk("look"), LOOK_CUSTOM).apply()
+    }
+
     /** Widget backgrounds, 0 (see-through) to 100 (solid): the whole widget, then each section. */
     var bgOpacity: Int
-        get() = p.getInt(rk("op_bg"), 85)
-        set(v) = p.edit().putInt(wk("op_bg"), v.coerceIn(0, 100)).apply()
+        get() = if (look == LOOK_CUSTOM) p.getInt(rk("op_bg"), 85) else LOOKS[look][0]
+        set(v) { toCustom(); p.edit().putInt(wk("op_bg"), v.coerceIn(0, 100)).apply() }
     var topOpacity: Int
-        get() = p.getInt(rk("op_top"), 0)
-        set(v) = p.edit().putInt(wk("op_top"), v.coerceIn(0, 100)).apply()
+        get() = if (look == LOOK_CUSTOM) p.getInt(rk("op_top"), 0) else LOOKS[look][1]
+        set(v) { toCustom(); p.edit().putInt(wk("op_top"), v.coerceIn(0, 100)).apply() }
+    /** A faint shade behind the next prayer and the bar when their sections are see-through. */
+    var keepReadable: Boolean
+        get() = p.getBoolean(rk("readable"), true)
+        set(v) = p.edit().putBoolean(wk("readable"), v).apply()
     /** Below the clock: false = times row then bar, true = bar then times row. */
     var barFirst: Boolean
         get() = p.getBoolean(rk("bar_first"), false)
         set(v) = p.edit().putBoolean(wk("bar_first"), v).apply()
+
+    companion object Looks {
+        const val LOOK_CUSTOM = 3
+        val LOOK_NAMES = listOf("Clear", "Glass", "Solid", "Custom")
+        /** whole widget, clock and weather, times row, prayer bar */
+        val LOOKS = listOf(intArrayOf(0, 0, 0, 0), intArrayOf(55, 0, 15, 25), intArrayOf(100, 0, 20, 40))
+    }
 }

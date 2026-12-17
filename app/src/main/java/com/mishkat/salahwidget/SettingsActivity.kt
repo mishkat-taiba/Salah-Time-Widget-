@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
+import com.mishkat.salahwidget.Prefs.Looks.LOOK_CUSTOM
+import com.mishkat.salahwidget.Prefs.Looks.LOOK_NAMES
 
 /**
  * Settings as a short main list, each item opening its own page.
@@ -244,19 +246,28 @@ open class SettingsActivity : Activity() {
         THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(th, n, prefs.widgetTheme == i) { prefs.widgetTheme = i; render() } }
         ui.caption(col, "The theme sets every colour on the widget, the iqama colour included.")
 
-        ui.section(col, "Backgrounds")
+        ui.section(col, "Background")
         val bg = ui.card(col)
-        ui.sliderRow(bg, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
-        ui.sliderRow(bg, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
-        ui.sliderRow(bg, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
-        ui.sliderRow(bg, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
-        ui.caption(col, "0% is fully see-through, 100% is solid.")
+        ui.segRow(bg, "Look", LOOK_NAMES, prefs.look) { prefs.look = it; render() }
+        if (prefs.look == LOOK_CUSTOM) {
+            ui.sliderRow(bg, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
+            ui.sliderRow(bg, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
+            ui.sliderRow(bg, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
+            ui.sliderRow(bg, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
+        }
+        ui.switchRow(bg, "Keep key info readable", prefs.keepReadable, "A faint shade behind the next prayer and the bar when they sit on the wallpaper") { prefs.keepReadable = it; refreshPreview() }
+        ui.caption(col, when (prefs.look) {
+            0 -> "Sits on your wallpaper. The text turns light or dark to suit it."
+            1 -> "A see-through box, with the theme's colour and stars."
+            2 -> "A solid box in the theme's colour."
+            else -> "0% is fully see-through, 100% is solid. Moving a slider switches to Custom."
+        })
 
         ui.section(col, "Layout")
         val c2 = ui.card(col)
         ui.segRow(c2, "Under the clock", listOf("Times row first", "Bar first"), if (prefs.barFirst) 1 else 0) { prefs.barFirst = it == 1; refreshPreview() }
         ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, "Stages: split at sunrise and Duha by day, and at midnight and the last third by night") { prefs.timeline = it; refreshPreview() }
-        ui.switchRow(c2, "Fasting box", prefs.showFasting, "Time till iftar, or until suhoor ends") { prefs.showFasting = it; refreshPreview() }
+        ui.segRow(c2, "Fasting box", listOf("Ramadan", "Always", "Off"), prefs.fastingMode, "Time till iftar, or until suhoor ends") { prefs.fastingMode = it; refreshPreview() }
 
         ui.section(col, "Size")
         val c3 = ui.card(col)
