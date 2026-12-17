@@ -1,0 +1,3 @@
+Background #08101C
+Gold #F2C66D
+Ring #3E4E68
