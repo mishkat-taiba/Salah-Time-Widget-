@@ -146,9 +146,11 @@ object Motifs {
             c.drawCircle(x, y, (0.5f + rnd.nextFloat() * 0.7f) * u * 0.8f, sp)
         }
         val sand = 0xFFA98C66.toInt()
+        // the range's height follows the box up to a point, so on a tall app screen it stays in the lower part
+        val hh = min(h, 410 * u)
         // the far range has a clear summit on the right; a softer ridge lies in front
         data class Layer(val seed: Long, val base: Float, val amp: Float, val peakAt: Float, val peakH: Float, val col: Int)
-        for (l in listOf(Layer(3, 0.86f, 0.16f, 0.78f, if (small) 0.26f else 0.30f, Tone.mix(ground, sand, 0.14f)),
+        for (l in listOf(Layer(3, 0.86f, 0.16f, 0.78f, if (small) 0.24f else 0.258f, Tone.mix(ground, sand, 0.14f)),
                          Layer(11, 0.96f, 0.10f, 0.30f, 0.06f, Tone.mix(ground, sand, 0.24f)))) {
             val r2 = Random(l.seed)
             val waves = listOf(2.2f to 0.5f, 4.7f to 0.25f, 9.5f to 0.1f).map { (f, a) -> Triple(f * (0.8f + 0.4f * r2.nextFloat()), r2.nextFloat() * 6.28f, a) }
@@ -157,7 +159,7 @@ object Motifs {
                 val x = i / 200f
                 val ridge = waves.sumOf { (f, p, a) -> (a * (1 - abs(sin(f * x * 3.14f + p)))).toDouble() }.toFloat()
                 val main = l.peakH * exp(-abs((x - l.peakAt) / 0.16f).pow(1.3f))
-                path.lineTo(x * w, h * (l.base - l.amp * ridge - main))
+                path.lineTo(x * w, h - hh * ((1 - l.base) + l.amp * ridge + main))
             }
             path.lineTo(w, h); path.close()
             c.drawPath(path, fill().apply { color = argb(l.col, fa) })
