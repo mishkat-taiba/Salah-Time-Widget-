@@ -106,8 +106,9 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val r = min(w * 0.27f, h * 0.40f)
-        val cx = w / 2f; val cy = r + 22 * d
+        // room above the ring for the label at the top (Dhuhr)
+        val r = min(w * 0.27f, (h - 60 * d) / 2f)
+        val cx = w / 2f; val cy = r + 38 * d
         fun pt(a: Double, rr: Float = r) = Pair(cx + rr * cos(Math.toRadians(a)).toFloat(), cy - rr * sin(Math.toRadians(a)).toFloat())
         val now = System.currentTimeMillis()
 
