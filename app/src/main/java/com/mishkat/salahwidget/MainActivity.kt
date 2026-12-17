@@ -331,7 +331,7 @@ class MainActivity : Activity(), SensorEventListener {
                 "way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:3000,${from.latitude},${from.longitude}););out center 60;"
             // A reply with a "remark" and no places is the service saying it failed (busy, timed out)
             fun ok(b: String?) = b != null && runCatching { val o = JSONObject(b); !(o.has("remark") && o.optJSONArray("elements")?.length() == 0) }.getOrDefault(false)
-            val body = listOf("https://overpass-api.de/api/interpreter?data=", "https://overpass.kumi.systems/api/interpreter?data=")
+            val body = listOf("https://overpass-api.de/api/interpreter?data=", "https://overpass.private.coffee/api/interpreter?data=", "https://overpass.kumi.systems/api/interpreter?data=")
                 .asSequence().map { Weather.get(it + Uri.encode(q)) }.firstOrNull { ok(it) }
             val found = ArrayList<Triple<String, Double, Double>>()
             runCatching {
