@@ -11,17 +11,17 @@ android {
         applicationId = "com.mishkat.salahwidget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 77
-        versionName = "10.3"
+        versionCode = 78
+        versionName = "10.4"
     }
 
     // One fixed key, so each new build installs over the last one.
     signingConfigs {
         create("shared") {
             storeFile = file("../keystore/salah.keystore")
-            storePassword = "salahwidget"
+            storePassword = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "salahwidget"
             keyAlias = "salah"
-            keyPassword = "salahwidget"
+            keyPassword = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "salahwidget"
         }
     }
 

@@ -39,14 +39,16 @@ data class WidgetLook(
     /** Least strength of the times row's ground (light themes need one). */
     val stripMin: Int = if (light) 88 else 0,
     /** Thin outline round the bar's track, so it shows with no panel behind it (0: none). */
-    val outline: Int = 0
+    val outline: Int = 0,
+    /** Which theme's picture goes behind the widget (Motifs); -1: none. */
+    val motif: Int = -1
 ) {
     companion object {
         fun of(theme: Int): WidgetLook {
             val p = palette(theme)
             fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
-            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), p.accent, p.line, p.plate, true)
-            else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, p.accent, mix(p.card, Color.WHITE, 0.22f), p.plate, false)
+            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), widgetAccent(theme), p.line, p.plate, true, motif = theme)
+            else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, widgetAccent(theme), mix(p.card, Color.WHITE, 0.22f), p.plate, false, motif = theme)
         }
 
         /**
@@ -58,12 +60,12 @@ data class WidgetLook(
             return if (lightWall) WidgetLook(
                 panel = 0xFFFFFFFF.toInt(), tint = 0xFFFFFFFF.toInt(),
                 ink = 0xFF15181D.toInt(), inkSoft = 0xFF30353D.toInt(), inkDim = 0xFF4A505A.toInt(),
-                fill = Tone.deep(p.accent), track = 0x2E000000, plate = 0x73FFFFFF, light = true,
+                fill = Tone.deep(widgetAccent(theme)), track = 0x2E000000, plate = 0x73FFFFFF, light = true,
                 shadow = 0x8CFFFFFF.toInt(), stripMin = 0, outline = 0x66000000)
             else WidgetLook(
                 panel = 0xFF000000.toInt(), tint = 0xFF000000.toInt(),
                 ink = Color.WHITE, inkSoft = 0xFFE6E8EC.toInt(), inkDim = 0xFFC9CDD4.toInt(),
-                fill = p.accent, track = 0x40FFFFFF, plate = 0x4D000000, light = false,
+                fill = widgetAccent(theme), track = 0x40FFFFFF, plate = 0x4D000000, light = false,
                 shadow = 0x99000000.toInt(), stripMin = 0, outline = 0x80FFFFFF.toInt())
         }
     }
@@ -244,7 +246,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
      * The widget's background: the theme's ground as one rounded box, with a scatter of faint stars
      * gathered in the top corner (dark themes only). Drawn at low resolution and stretched, so it stays small.
      */
-    fun sky(wDp: Int, hDp: Int, opacity: Int): Bitmap {
+    fun sky(wDp: Int, hDp: Int, opacity: Int, small: Boolean = false): Bitmap {
         val k = 1.5f
         val w = (wDp * k).toInt().coerceAtLeast(10); val h = (hDp * k).toInt().coerceAtLeast(10)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -253,24 +255,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val ground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(a, Color.red(look.tint), Color.green(look.tint), Color.blue(look.tint)) }
         val radius = 24f * k
         c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, ground)
-        // stars stay inside the box, its rounded corners included
+        // the theme's picture stays inside the box, its rounded corners included
         c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW) })
-        if (!look.light) {
-            // the same stars every time: a fixed seed, thinning out away from the top right corner
-            val rnd = java.util.Random(1448)
-            val star = Paint(Paint.ANTI_ALIAS_FLAG)
-            // fewer stars on a small widget, so a 1x1 is not crowded
-            val count = (46 * (wDp * hDp) / (360f * 400f)).toInt().coerceIn(8, 46)
-            repeat(count) {
-                val fx = 1f - Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.75f
-                val fy = Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.6f
-                val x = fx * w; val y = fy * h
-                val near = (fx - 0.25f).coerceAtLeast(0f) * (1f - fy)
-                val size = (0.6f + rnd.nextFloat() * (if (rnd.nextInt(9) == 0) 1.6f else 0.8f)) * k
-                star.color = Color.argb((a * (0.25f + 0.6f * near * rnd.nextFloat())).toInt().coerceIn(0, 255), 255, 250, 235)
-                c.drawCircle(x, y, size, star)
-            }
-        }
+        Motifs.draw(c, w.toFloat(), h.toFloat(), k, look.motif, look.tint, opacity / 100f, small)
         return bmp
     }
 
@@ -370,11 +357,17 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
      * A Hijri month as a grid: week-day letters, then each day with its Hijri number large and the
      * Gregorian date small under it. Today has a ring, marked days are gold, the white days underlined.
      */
-    fun month(widthPx: Int, heightPx: Int, days: List<Long>, firstWeekday: Int, today: Long,
-              hijriOf: (Long) -> Pair<Int, Int>, marked: (Long) -> Boolean, white: (Long) -> Boolean, greg: (Long) -> Int): Bitmap {
+    /** One day in the month grid: its big number, the other calendar's small number, and its marks. */
+    data class DayCell(val big: Int, val small: Int, val occasion: Boolean, val whiteDay: Boolean, val today: Boolean)
+
+    /**
+     * The month grid, Sunday first. Occasions in the accent colour; the White Days carry a small dot
+     * under the number; today has a ring. Drawn at the size it is shown, so it is never squeezed.
+     */
+    fun month(widthPx: Int, heightPx: Int, cells: List<DayCell>, firstWeekday: Int): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val rows = (firstWeekday + days.size + 6) / 7
+        val rows = (firstWeekday + cells.size + 6) / 7
         val head = dp(18f)
         val cw = widthPx / 7f
         val rh = (heightPx - head) / rows
@@ -383,18 +376,19 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val wk = text(10f, dim, false).apply { textAlign = Paint.Align.CENTER }
         listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { i, l -> c.drawText(l, cw * i + cw / 2, head - dp(6f), wk) }
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f); color = look.fill }
-        val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1.6f); strokeCap = Paint.Cap.ROUND; color = ink }
-        days.forEachIndexed { i, ed ->
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.fill }
+        cells.forEachIndexed { i, d ->
             val slot = firstWeekday + i
             val cx = cw * (slot % 7) + cw / 2
             val top = head + rh * (slot / 7)
-            val h = hijriOf(ed)
             val bigY = top + rh * 0.5f
-            big.color = if (marked(ed)) look.fill else ink
-            c.drawText(h.first.toString(), cx, bigY, big)
-            c.drawText(greg(ed).toString(), cx, bigY + small.textSize * 1.25f, small)
-            if (white(ed)) c.drawLine(cx - dp(5f), bigY + dp(3f), cx + dp(5f), bigY + dp(3f), ul)
-            if (ed == today) {
+            big.color = if (d.occasion) look.fill else ink
+            c.drawText(d.big.toString(), cx, bigY, big)
+            val smallY = bigY + small.textSize * 1.25f
+            c.drawText(d.small.toString(), cx, smallY, small)
+            // the White Days: a small dot just right of the big number, clear of the small one below
+            if (d.whiteDay) c.drawCircle(cx + big.measureText(d.big.toString()) / 2 + dp(3f), bigY - big.textSize * 0.62f, dp(1.6f), dot)
+            if (d.today) {
                 val rw = minOf(cw, rh) * 0.46f
                 c.drawRoundRect(RectF(cx - rw, top + rh * 0.08f, cx + rw, top + rh * 0.95f), dp(8f), dp(8f), ring)
             }

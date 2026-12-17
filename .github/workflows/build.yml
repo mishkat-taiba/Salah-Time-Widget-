@@ -23,7 +23,20 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # The signing key comes from the repository's encrypted secrets once they are set;
+      # until then the copy in keystore/ is used.
+      - name: Signing key
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then mkdir -p keystore; echo "$SIGNING_KEYSTORE_B64" | base64 -d > keystore/salah.keystore; echo "signing key from secrets"; fi
+
+      - name: Adhan recordings
+        run: bash tools/fetch_adhan.sh
+
       - name: Build
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK

@@ -15,6 +15,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
+    android:clipChildren="false"
     android:orientation="vertical"
     android:paddingStart="12dp"
     android:paddingTop="4dp"
@@ -188,9 +189,22 @@
 
     <FrameLayout
         android:id="@+id/gap1"
+        android:clipChildren="false"
         android:layout_width="match_parent"
         android:layout_height="12dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <!-- Makkah's gold band, across the gap below the clock -->
+        <ImageView
+            android:id="@+id/band_1"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="-16dp"
+            android:layout_marginEnd="-16dp"
+            android:scaleType="fitXY"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- All the times: drawn as one picture so every column fits -->
     <ImageView
@@ -202,9 +216,22 @@
 
     <FrameLayout
         android:id="@+id/gap2"
+        android:clipChildren="false"
         android:layout_width="match_parent"
         android:layout_height="12dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <!-- Makkah's gold band, across the gap below the clock -->
+        <ImageView
+            android:id="@+id/band_2"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="-16dp"
+            android:layout_marginEnd="-16dp"
+            android:scaleType="fitXY"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- The bar panel, with the next fasting time in a box on its right -->
     <LinearLayout

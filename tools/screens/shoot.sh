@@ -56,6 +56,16 @@ run() { # condition size(unused) density fontscale theme
     shot "widget-$kind"
     k=$((k + 1))
   done
+  # The compact widget and the ring in each theme, to see each theme's picture
+  for t in 0 1 2 3 4 5; do
+    for pair in two:1:20 ring:3:30; do
+      IFS=: read -r kind kk base <<< "$pair"
+      adb shell am force-stop $PKG
+      adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((base + t)) --ei qa_kind $kk --ei qa_wtheme $t >/dev/null
+      sleep 3
+      adb exec-out screencap -p > "$OUT/$COND/theme$t-$kind.png"
+    done
+  done
   # Occasion page and the year ahead
   for sub in occasion:isra year; do
     adb shell am force-stop $PKG

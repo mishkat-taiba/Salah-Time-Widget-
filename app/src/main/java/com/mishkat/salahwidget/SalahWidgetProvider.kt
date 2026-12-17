@@ -44,6 +44,11 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED, Intent.ACTION_USER_PRESENT -> refreshAll(context)
+            // the month widget's Hijri | Gregorian switch
+            ACTION_MONTH_VIEW -> {
+                val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+                if (id != 0) { Prefs(context.applicationContext, id).monthGreg = intent.getBooleanExtra("greg", false); refreshAll(context) }
+            }
         }
         // Weather: fetch in the background while Android keeps this receiver alive.
         val prefs = Prefs(context.applicationContext)
@@ -61,6 +66,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TICK = "com.mishkat.salahwidget.TICK"
+        const val ACTION_MONTH_VIEW = "com.mishkat.salahwidget.MONTH_VIEW"
         // Type scale: the clock, the temperature, then just two sizes for everything else.
         const val BODY = 15f   // the bar, and the times in the row
         const val SMALL = 13f  // date, fasting, weather lines, names in the row
@@ -328,6 +334,16 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setViewVisibility(R.id.gap1, if (showTop && stripTop) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap2, if (showBar && (showTop || stripTop)) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap3, if (stripAfterBar) View.VISIBLE else View.GONE)
+            // Makkah: a gold band across the gap just below the clock section
+            val bandGap = when {
+                theme != Motifs.MAKKAH || prefs.bgOpacity < CLEAR || !showTop -> 0
+                stripTop -> R.id.band_1
+                showBar -> R.id.band_2
+                else -> 0
+            }
+            for (b in intArrayOf(R.id.band_1, R.id.band_2)) v.setViewVisibility(b, if (b == bandGap) View.VISIBLE else View.GONE)
+            if (bandGap != 0) v.setImageViewBitmap(bandGap, Motifs.band((wDp * 1.5f).toInt(), (8 * 1.5f).toInt(), 1.5f, prefs.bgOpacity / 100f))
+
             // With no clock anchoring the top, the spare height is shared evenly above, between and below the sections
             val single = order.size == 1
             val spread = single || !showTop
@@ -457,7 +473,7 @@ enum class Kind(val cls: Class<*>, val title: String) {
     ONE(SalahWidgetOne::class.java, "Prayer times slim"),
     RING(RingWidget::class.java, "Next prayer"),
     HIJRI(HijriWidget::class.java, "Hijri date"),
-    MONTH(MonthWidget::class.java, "Hijri month"),
+    MONTH(MonthWidget::class.java, "Month"),
 }
 
 class SalahWidgetTwo : SalahWidgetProvider()

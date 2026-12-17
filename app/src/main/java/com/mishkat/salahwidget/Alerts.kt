@@ -119,6 +119,31 @@ object Alerts {
             setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), notifAttrs)
         })
         nm.createNotificationChannel(NotificationChannel(CH_QUIET, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        // One channel per recording: a channel's sound cannot change once made. Played whole, as recorded.
+        for (raw in ADHAN_RAW.drop(1) + ADHAN_FAJR_RAW) {
+            val uri = rawUri(context, raw) ?: continue
+            nm.createNotificationChannel(NotificationChannel(channelFor(raw), "Adhan: " + voiceName(raw), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(uri, alarmAttrs)
+            })
+        }
+    }
+
+    private fun channelFor(raw: String) = "adhan_rec_$raw"
+    private fun voiceName(raw: String) = if (raw == ADHAN_FAJR_RAW) "Sheikh Hamed (Fajr)" else ADHAN_VOICES[ADHAN_RAW.indexOf(raw)]
+
+    /** The bundled recording, or null if this build has none (it is fetched when the app is built). */
+    fun rawUri(context: Context, raw: String): android.net.Uri? {
+        if (raw.isEmpty()) return null
+        val id = context.resources.getIdentifier(raw, "raw", context.packageName)
+        return if (id == 0) null else android.net.Uri.parse("android.resource://${context.packageName}/$id")
+    }
+
+    /** The adhan channel for this prayer: the chosen voice's recording (Sheikh Hamed's at Fajr), else the alarm sound. */
+    private fun adhanChannel(context: Context, key: String, prefs: Prefs): String {
+        val voice = prefs.adhanVoice.coerceIn(0, ADHAN_VOICES.size - 1)
+        if (voice == 0) return CH_ADHAN
+        val raw = if (key == "fajr") ADHAN_FAJR_RAW else ADHAN_RAW[voice]
+        return if (rawUri(context, raw) != null) channelFor(raw) else CH_ADHAN
     }
 
     fun canNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
@@ -129,7 +154,7 @@ object Alerts {
         channels(context)
         val prefs = Prefs(context)
         val channel = when {
-            a.kind == "adhan" && prefs.alertMode(a.key) == 0 -> CH_ADHAN
+            a.kind == "adhan" && prefs.alertMode(a.key) == 0 -> adhanChannel(context, a.key, prefs)
             a.kind == "adhan" || a.kind == "tahajjud" -> CH_TONE
             else -> CH_QUIET
         }
@@ -143,7 +168,7 @@ object Alerts {
             .setStyle(Notification.BigTextStyle().bigText(a.text))
             .setContentIntent(open)
             .setAutoCancel(true)
-            .setCategory(if (channel == CH_ADHAN) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
+            .setCategory(if (channel == CH_ADHAN || channel.startsWith("adhan_rec_")) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
             .build()
         context.getSystemService(NotificationManager::class.java).notify(a.kind.hashCode() + a.key.hashCode(), n)
     }

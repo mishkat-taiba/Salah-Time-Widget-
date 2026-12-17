@@ -33,7 +33,7 @@ object OtherWidgets {
             // a 1x1 is drawn square, centred in its cell, however tall the cell is
             val square = layout == R.layout.widget_ring || layout == R.layout.widget_hijri
             val bw = if (square) minOf(wDp, hDp) else wDp; val bh = if (square) minOf(wDp, hDp) else hDp
-            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(bw, bh, prefs.bgOpacity))
+            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(bw, bh, prefs.bgOpacity, square))
             v.setViewVisibility(R.id.bg_img, View.VISIBLE)
         } else v.setViewVisibility(R.id.bg_img, View.GONE)
         return Base(v, wDp, hDp, density, theme, ink, r)
@@ -146,26 +146,60 @@ object OtherWidgets {
     fun month(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
         val b = base(context, manager, id, prefs, R.layout.widget_month, 300, 290)
         val v = b.v
-        val today = PrayerCalc.today(System.currentTimeMillis())
-        val h = PrayerCalc.hijri(today, prefs)
-        val start = today - (h.first - 1)
-        val len = if (PrayerCalc.hijri(start + 29, prefs).first == 1) 29 else 30
-        val days = (start until start + len).toList()
-        val first = LocalDate.ofEpochDay(start).dayOfWeek.value % 7 // Sunday first
-        v.setTextViewText(R.id.m_title, "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
-        val a = LocalDate.ofEpochDay(days.first()); val z = LocalDate.ofEpochDay(days.last())
+        val now = System.currentTimeMillis()
+        val today = PrayerCalc.today(now)
+        // after Maghrib, with "New Hijri day at Maghrib" on, the Hijri day is tomorrow's
+        val hNow = PrayerCalc.hijriNow(now, prefs)
+        val hijriToday = if (PrayerCalc.hijri(today, prefs) == hNow) today else today + 1
+        fun occasion(ed: Long) = PrayerCalc.hijri(ed, prefs).let { IslamicDates.label(it.second, it.first) != null }
+        fun white(ed: Long) = PrayerCalc.hijri(ed, prefs).let { IslamicDates.whiteDay(it.second, it.first) }
+        val greg = prefs.monthGreg
         val fm = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
-        v.setTextViewText(R.id.m_sub, if (a.month == z.month) z.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
-            else "${a.format(fm)} – ${z.format(fm)} ${z.year}")
+        val days: List<Long>
+        val cells: List<Renderer.DayCell>
+        if (greg) {
+            val d0 = LocalDate.ofEpochDay(today).withDayOfMonth(1)
+            val start = d0.toEpochDay()
+            days = (start until start + d0.lengthOfMonth()).toList()
+            cells = days.map { ed -> Renderer.DayCell(LocalDate.ofEpochDay(ed).dayOfMonth, PrayerCalc.hijri(ed, prefs).first, occasion(ed), white(ed), ed == today) }
+            v.setTextViewText(R.id.m_title, d0.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)))
+            val a = PrayerCalc.hijri(days.first(), prefs); val z = PrayerCalc.hijri(days.last(), prefs)
+            v.setTextViewText(R.id.m_sub, if (a.second == z.second) "${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
+                else if (a.third == z.third) "${PrayerCalc.HIJRI_MONTHS[a.second]} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
+                else "${PrayerCalc.HIJRI_MONTHS[a.second]} ${a.third} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}")
+        } else {
+            val h = PrayerCalc.hijri(hijriToday, prefs)
+            val start = hijriToday - (h.first - 1)
+            val len = if (PrayerCalc.hijri(start + 29, prefs).first == 1) 29 else 30
+            days = (start until start + len).toList()
+            cells = days.map { ed -> Renderer.DayCell(PrayerCalc.hijri(ed, prefs).first, LocalDate.ofEpochDay(ed).dayOfMonth, occasion(ed), white(ed), ed == hijriToday) }
+            v.setTextViewText(R.id.m_title, "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
+            val a = LocalDate.ofEpochDay(days.first()); val z = LocalDate.ofEpochDay(days.last())
+            v.setTextViewText(R.id.m_sub, if (a.month == z.month) z.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+                else if (a.year == z.year) "${a.format(fm)} – ${z.format(fm)} ${z.year}"
+                else "${a.format(fm)} ${a.year} – ${z.format(fm)} ${z.year}")
+        }
+        val first = LocalDate.ofEpochDay(days.first()).dayOfWeek.value % 7 // Sunday first
         v.setTextColor(R.id.m_title, b.ink.ink)
         v.setTextColor(R.id.m_sub, b.ink.inkSoft)
+        // the switch: the chosen half on a soft plate in the accent colour, the other in soft ink
+        val light = b.ink.light
+        v.setInt(R.id.m_pill, "setBackgroundResource", if (light) R.drawable.seg_track_light else R.drawable.seg_track)
+        val on = if (light) R.drawable.seg_on_light else R.drawable.seg_on_dark
+        v.setInt(R.id.m_seg_h, "setBackgroundResource", if (greg) 0 else on)
+        v.setInt(R.id.m_seg_g, "setBackgroundResource", if (greg) on else 0)
+        v.setTextColor(R.id.m_seg_h, if (greg) b.ink.inkSoft else b.ink.fill)
+        v.setTextColor(R.id.m_seg_g, if (greg) b.ink.fill else b.ink.inkSoft)
+        fun pick(g: Boolean) = PendingIntent.getBroadcast(context, 7000 + id * 2 + (if (g) 1 else 0),
+            Intent(context, SalahWidgetProvider::class.java).setAction(SalahWidgetProvider.ACTION_MONTH_VIEW)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("greg", g),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        v.setOnClickPendingIntent(R.id.m_seg_h, pick(false))
+        v.setOnClickPendingIntent(R.id.m_seg_g, pick(true))
+        // header: one line of 17sp with the 24dp switch, the sub line, and the gap above the grid
         val wPx = ((b.wDp - 32) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
-        val hPx = ((b.hDp - 32 - 26) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
-        v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, days, first, today,
-            hijriOf = { ed -> PrayerCalc.hijri(ed, prefs).let { it.first to it.second } },
-            marked = { ed -> PrayerCalc.hijri(ed, prefs).let { IslamicDates.label(it.second, it.first) != null } },
-            white = { ed -> PrayerCalc.hijri(ed, prefs).let { IslamicDates.whiteDay(it.second, it.first) } },
-            greg = { ed -> LocalDate.ofEpochDay(ed).dayOfMonth }))
+        val hPx = ((b.hDp - 32 - 26 - 3 - 16 * context.resources.configuration.fontScale - 6) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
+        v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, cells, first))
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
         v.setInt(R.id.logo, "setColorFilter", b.ink.fill)
         v.setOnClickPendingIntent(R.id.logo, PendingIntent.getActivity(context, 6500 + id,

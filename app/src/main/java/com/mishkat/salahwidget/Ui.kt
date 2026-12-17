@@ -55,6 +55,9 @@ data class Palette(
     val iqama: Int = 0xFF7BE3B0.toInt()
 )
 
+/** The widget's accent: the theme's, except Paper, whose widget takes the red of its exercise-book margin. */
+fun widgetAccent(theme: Int): Int = if (theme == Motifs.PAPER) Motifs.PAPER_RED else palette(theme).accent
+
 fun palette(i: Int): Palette = when (i) {
     // Night navy: the icon's colours, the default
     0 -> Palette(0xFF08101C.toInt(), 0xFF111C2C.toInt(), 0xFF1E2B40.toInt(), 0xFFECEFF4.toInt(), 0xFF8D9AB0.toInt(), 0xFF1A2740.toInt(), 0xFFF2C66D.toInt(), 0xFF17243A.toInt(), iqama = 0xFF4FB08F.toInt())
@@ -62,6 +65,8 @@ fun palette(i: Int): Palette = when (i) {
     2 -> Palette(0xFF0B231A.toInt(), 0xFF112F24.toInt(), 0xFF1D4B3A.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FB0A3.toInt(), 0xFF1A5A42.toInt(), 0xFFC8B47A.toInt(), 0xFF163A2D.toInt(), iqama = 0xFF5FA0C8.toInt())
     3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt(), iqama = 0xFF6FAE8F.toInt())
     4 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true, iqama = 0xFF2F7D6A.toInt())
+    // Makkah: black, with gold
+    5 -> Palette(0xFF000000.toInt(), 0xFF141416.toInt(), 0xFF26262A.toInt(), 0xFFF2F2F2.toInt(), 0xFF9A9AA0.toInt(), 0xFF1C1C20.toInt(), 0xFFD9B25C.toInt(), 0xFF1E1E22.toInt(), iqama = 0xFF6FAE8F.toInt())
     // Classic: the look of the first settings screen
     else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
 }
@@ -175,13 +180,14 @@ class Ui(val a: Activity) {
         actions.forEach { row.addView(it) }
         col.addView(row, lp())
         val fs = a.resources.configuration.fontScale
-        val h = px(((Tok.LABEL + Tok.BODY) * 1.3f + 10f) * fs)
-        val sub = horizontal().apply { gravity = Gravity.CENTER_VERTICAL }
-        val left = vertical()
-        left.addView(text(line1, Tok.LABEL, p.muted), lp())
-        left.addView(text(line2, Tok.BODY).apply { setPadding(0, px(2), 0, 0) }, lp())
-        sub.addView(left, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (right != null) sub.addView(text(right, 22f, p.accent).apply { textDirection = View.TEXT_DIRECTION_RTL; setPadding(px(8), 0, 0, 0) })
+        // two lines with clear space between them; the Arabic date sits on the second line, level with the Hijri date it repeats
+        val h = px(((Tok.LABEL + Tok.BODY) * 1.3f + 14f) * fs + (if (right != null) 10f else 0f))
+        val sub = vertical().apply { gravity = Gravity.CENTER_VERTICAL }
+        sub.addView(text(line1, Tok.LABEL, p.muted), lp())
+        val second = horizontal().apply { isBaselineAligned = true; gravity = Gravity.BOTTOM }
+        second.addView(text(line2, Tok.BODY), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (right != null) second.addView(text(right, 22f, p.accent).apply { textDirection = View.TEXT_DIRECTION_RTL; setPadding(px(8), 0, 0, 0) })
+        sub.addView(second, lp().apply { topMargin = px(6) })
         col.addView(sub, lp(ViewGroup.LayoutParams.MATCH_PARENT, h).apply { bottomMargin = px(6) })
     }
 

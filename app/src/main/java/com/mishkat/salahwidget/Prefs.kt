@@ -58,7 +58,7 @@ const val ISHA_WHITE = "WHITE"
 const val RED_TWILIGHT_ANGLE = 15.0
 const val WHITE_TWILIGHT_ANGLE = 18.0
 
-val THEME_NAMES = listOf("Night navy", "Classic", "Madinah green", "Desert night", "Paper")
+val THEME_NAMES = listOf("Night navy", "Classic", "Madinah green", "Desert night", "Paper", "Makkah")
 val MODEL_NAMES = listOf("Open-Meteo Auto", "ECMWF (European)", "GFS (US)", "ICON (German)")
 val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
@@ -68,7 +68,12 @@ val EXTRA_KEYS = listOf("sunrise", "duha", "maghribend", "midnight", "lastthird"
 const val MAX_EXTRAS = 5
 
 /** Adhan recordings. Only the first works for now; the rest are placeholders until recordings are added. */
-val ADHAN_VOICES = listOf("Phone alarm sound", "Makkah", "Madinah", "Mishary Rashid Alafasy", "Abdul Basit Abdus Samad", "Ali Ahmed Mulla")
+val ADHAN_VOICES = listOf("Phone alarm sound", "Sheikh Said", "Sheikh Ahmed")
+/** Where each recorded voice was recorded, shown under its name. */
+val ADHAN_PLACES = listOf("", "Sultan Hassan Mosque, Cairo", "Omar Makram Mosque, Cairo")
+/** The recordings bundled in the app (res/raw), by voice; Fajr always uses Sheikh Hamed's Fajr adhan. */
+val ADHAN_RAW = listOf("", "adhan_said", "adhan_ahmed")
+const val ADHAN_FAJR_RAW = "adhan_hamed_fajr"
 
 class Prefs(context: Context, private val widgetId: Int = 0) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
@@ -407,6 +412,10 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getInt(rk("ring_target2"), when (p.getInt(rk("ring_target"), 0)) { 0 -> 0; 4 -> 2; else -> 1 }).coerceIn(0, 2)
         set(v) = p.edit().putInt(wk("ring_target2"), v).apply()
     /** 1x1 Hijri date in Arabic. */
+    /** The month widget's main calendar: false Hijri, true Gregorian (switched on the widget itself). */
+    var monthGreg: Boolean
+        get() = p.getBoolean(rk("month_greg"), false)
+        set(v) = p.edit().putBoolean(wk("month_greg"), v).apply()
     var hijriArabic: Boolean
         get() = p.getBoolean(rk("hijri_ar"), false)
         set(v) = p.edit().putBoolean(wk("hijri_ar"), v).apply()
@@ -417,7 +426,7 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
 
     /** The Hijri date turns over at Maghrib, as the Islamic day begins at sunset. */
     var hijriAtMaghrib: Boolean
-        get() = p.getBoolean("hijri_maghrib", true)
+        get() = p.getBoolean("hijri_maghrib", false)
         set(v) = p.edit().putBoolean("hijri_maghrib", v).apply()
 
     /** Per salah: minutes before the adhan for a reminder; 0 is off. */

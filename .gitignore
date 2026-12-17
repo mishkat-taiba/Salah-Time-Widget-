@@ -4,3 +4,6 @@ app/build/
 local.properties
 *.iml
 .idea/
+
+# adhan recordings are fetched at build time (tools/fetch_adhan.sh)
+app/src/main/res/raw/adhan_*.mp3

@@ -696,7 +696,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui.header(col, "Compare", { sub = null; render() }, gear())
         ui.subtitle(col, "Each model's own high and low, as published")
         val unit = if (prefs.celsius) "celsius" else "fahrenheit"
-        val models = listOf("ecmwf_ifs025" to "ECMWF", "gfs_seamless" to "GFS", "icon_seamless" to "ICON")
+        val models = listOf("best_match" to "Auto", "ecmwf_ifs025" to "ECMWF", "gfs_seamless" to "GFS", "icon_seamless" to "ICON")
         val url = String.format(Locale.US,
             "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7&temperature_unit=%s&models=%s",
             prefs.lat, prefs.lng, unit, models.joinToString(",") { it.first })
@@ -704,7 +704,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast."); return }
         val daily = o.getJSONObject("daily")
         val card = ui.card(col)
-        val cw = ui.colDp(listOf("44° / 44°", "ECMWF"), Tok.LABEL)
+        val cw = ui.colDp(listOf("44°/44°", "ECMWF"), Tok.LABEL)
         ui.tableRow(card, listOf("") + models.map { it.second }, 0, Tok.LABEL, header = true, col = cw)
         val dates = daily.getJSONArray("time")
         for (i in 0 until dates.length()) {
@@ -712,11 +712,11 @@ class MainActivity : Activity(), SensorEventListener {
             val cells = models.map { (k, _) ->
                 val h = daily.optJSONArray("temperature_2m_max_$k")?.optDouble(i) ?: Double.NaN
                 val l = daily.optJSONArray("temperature_2m_min_$k")?.optDouble(i) ?: Double.NaN
-                if (h.isNaN() || l.isNaN()) "\u2013" else "${h.roundToInt()}\u00B0 / ${l.roundToInt()}\u00B0"
+                if (h.isNaN() || l.isNaN()) "\u2013" else "${h.roundToInt()}\u00B0/${l.roundToInt()}\u00B0"
             }
             ui.tableRow(card, listOf(name) + cells, 0, Tok.LABEL, col = cw)
         }
-        ui.caption(col, "Each model's own forecast, not averaged. Open-Meteo Auto, the default, uses the highest-resolution of these for your location at each point of the forecast.")
+        ui.caption(col, "Auto is Open-Meteo Auto, the forecast this app uses by default: it takes the highest-resolution model for your location at each point of the forecast. The other columns are each model's own forecast, not averaged.")
     }
 
     /** Wind direction as one of eight compass points: where the wind comes from. */

@@ -6,13 +6,13 @@
     <string name="widget_name_one">Prayer times slim</string>
     <string name="widget_name_ring">Next prayer</string>
     <string name="widget_name_hijri">Hijri date</string>
-    <string name="widget_name_month">Hijri month</string>
+    <string name="widget_name_month">Month</string>
     <string name="desc_full">Clock, weather, the day\'s times and the prayer bar</string>
     <string name="desc_two">Any two: clock and weather, times, prayer bar</string>
     <string name="desc_one">The prayer bar or the row of times</string>
     <string name="desc_ring">A ring that fills until the next prayer</string>
     <string name="desc_hijri">Today\'s Hijri date</string>
-    <string name="desc_month">The Hijri month, with Gregorian dates</string>
+    <string name="desc_month">The month, Hijri or Gregorian, with the other calendar under each day</string>
     <string name="sc_prepare">Next prayer</string>
     <string name="sc_prepare_long">Prepare for the next prayer</string>
     <string name="sc_qibla">Qibla</string>

@@ -12,7 +12,9 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Color
 import com.mishkat.salahwidget.Prefs.Looks.LOOK_CUSTOM
 import com.mishkat.salahwidget.Prefs.Looks.LOOK_NAMES
 
@@ -33,6 +35,7 @@ open class SettingsActivity : Activity() {
         widgetId = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         // screenshots: a made-up widget id, standing for the kind of widget given
         intent.getIntExtra("qa_kind", -1).takeIf { it >= 0 && widgetId != 0 }?.let { Prefs(this, widgetId).qaKind = it }
+        intent.getIntExtra("qa_wtheme", -1).takeIf { it >= 0 && widgetId != 0 }?.let { Prefs(this, widgetId).widgetTheme = it }
         if (widgetId != 0) {
             // Opened from a widget (when added, or from its own settings): the widget is kept whatever happens here
             setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
@@ -70,6 +73,21 @@ open class SettingsActivity : Activity() {
         setContentView(root)
         val col = ui.scrollPage(root)
         scrollView = col.parent as? android.widget.ScrollView
+        // A widget's own settings end with a Done button, always in view: every change is already applied
+        if (widgetId != 0 && stack.last() == "widget") {
+            val p = palette(prefs.theme)
+            val inkOn = if (Tone.contrast(p.accent, Color.BLACK) >= Tone.contrast(p.accent, Color.WHITE)) 0xFF111111.toInt() else Color.WHITE
+            val done = TextView(this).apply {
+                text = "Done"; textSize = 16f; gravity = android.view.Gravity.CENTER; setTextColor(inkOn); includeFontPadding = false
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                background = ui.round(p.accent, 26f); isClickable = true; isFocusable = true
+                setOnClickListener { finish() }
+            }
+            root.addView(done, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(52), android.view.Gravity.BOTTOM).apply {
+                leftMargin = ui.px(Tok.EDGE); rightMargin = ui.px(Tok.EDGE); bottomMargin = ui.px(16)
+            })
+            col.setPadding(col.paddingLeft, col.paddingTop, col.paddingRight, ui.px(24 + 52 + 16))
+        }
         scrollPage = stack.last()
         if (keep > 0) scrollView?.post { scrollView?.scrollTo(0, keep) }
         when (stack.last()) {
@@ -434,6 +452,7 @@ open class SettingsActivity : Activity() {
         val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("")
         ui.navRow(c, "Version", v ?: "") {}
         ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo. The red and white twilight settings use provisional values until checked against a scholarly reference.")
+        ui.caption(col, "Adhan recordings: Sheikh Hamed (Mahmoudeya Mosque), Sheikh Said (Sultan Hassan Mosque) and Sheikh Ahmed (Omar Makram Mosque), from Voices and Faces of the Adhan: Cairo by Anna Kipervaser, On Look Films, LLC, held by the World Oral Literature Project, University of Cambridge. Licensed CC BY-NC-ND 3.0. Played unedited.")
     }
 
     private fun notifications(col: LinearLayout) {
@@ -465,18 +484,18 @@ open class SettingsActivity : Activity() {
         ui.navRow(more, "Each prayer", caption = "What sounds when, and changes prayer by prayer") { open("each") }
     }
 
-    /** The adhan recording. Recordings are not in the app yet: the phone's alarm sound stands in. */
+    /** The adhan recording: the phone's alarm sound, or a muezzin recorded in Cairo. Fajr uses Sheikh Hamed's Fajr adhan. */
     private fun voice(col: LinearLayout) {
         ui.header(col, "Adhan voice", backAction())
         val c = ui.card(col)
         ADHAN_VOICES.forEachIndexed { i, name ->
-            val ready = i == 0
-            val row = ui.choiceRow(c, name, prefs.adhanVoice == i, if (ready) null else "Coming soon") { if (ready) { prefs.adhanVoice = i; render() } }
+            val ready = i == 0 || Alerts.rawUri(this, ADHAN_RAW[i]) != null
+            val row = ui.choiceRow(c, name, prefs.adhanVoice == i, if (!ready) "Not in this build" else ADHAN_PLACES[i].ifEmpty { null }) { if (ready) { prefs.adhanVoice = i; render() } }
             if (!ready) row.alpha = 0.5f
         }
         val d = ui.card(col, Tok.GAP)
         ui.switchRow(d, "Dua after the adhan", prefs.adhanDua, "Shown in the adhan notification") { prefs.adhanDua = it }
-        ui.caption(col, "Recorded adhans will be added here, each downloaded only when chosen.")
+        ui.caption(col, "With a recorded voice, Fajr uses Sheikh Hamed's Fajr adhan from Mahmoudeya Mosque, Cairo, which includes \"prayer is better than sleep\". The recordings play in full, as recorded. They come from Voices and Faces of the Adhan: Cairo by Anna Kipervaser, On Look Films, held by the University of Cambridge, CC BY-NC-ND 3.0.")
     }
 
     /** Per prayer: what will sound and when, then changes prayer by prayer, then the other reminders due. */
