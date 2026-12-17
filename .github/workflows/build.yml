@@ -42,8 +42,21 @@ jobs:
           files: SalahWidget.apk
           make_latest: true
 
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the mosque search service
+        run: |
+          Q='[out:json][timeout:20];(node["amenity"="place_of_worship"]["religion"="muslim"](around:3000,24.4672,39.6111);way["amenity"="place_of_worship"]["religion"="muslim"](around:3000,24.4672,39.6111););out center 60;'
+          for host in overpass-api.de overpass.kumi.systems; do
+            code=$(curl -s -o r.json -w '%{http_code}' -A "SalahWidget/1.0 (Android; github.com/mishkat-taiba/Salah-Time-Widget-)" -H "Accept: application/json" --get --data-urlencode "data=$Q" "https://$host/api/interpreter")
+            n=$(python3 -c "import json;d=json.load(open('r.json'));print(len(d.get('elements',[])), d.get('remark','')[:120])" 2>/dev/null || head -c 150 r.json | tr '\n' ' ')
+            echo "::notice title=$host::HTTP $code, $n"
+          done
+
   screens:
     needs: build
+    if: "!contains(github.event.head_commit.message, '[skip screens]')"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
