@@ -380,6 +380,35 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getBoolean(rk("bar_first"), false)
         set(v) = p.edit().putBoolean(wk("bar_first"), v).apply()
 
+    /** After Maghrib, the bar (and the ring) count to: 0 the end of Maghrib (Shafaq), 1 Isha. */
+    var afterMaghrib: Int
+        get() = p.getInt(rk("after_maghrib"), 0).coerceIn(0, 1)
+        set(v) = p.edit().putInt(wk("after_maghrib"), v).apply()
+
+    /** 4x2: the two sections, top and bottom. 0 clock and weather, 1 times row, 2 prayer bar. */
+    var twoTop: Int
+        get() = p.getInt(rk("two_top"), 0).coerceIn(0, 2)
+        set(v) = p.edit().putInt(wk("two_top"), v).apply()
+    var twoBottom: Int
+        get() = p.getInt(rk("two_bottom"), 2).coerceIn(1, 2)
+        set(v) = p.edit().putInt(wk("two_bottom"), v).apply()
+    /** 4x1: 1 times row, 2 prayer bar. */
+    var oneShows: Int
+        get() = p.getInt(rk("one_shows"), 2).coerceIn(1, 2)
+        set(v) = p.edit().putInt(wk("one_shows"), v).apply()
+    /** 1x1 ring counts to: 0 next prayer, 1 sunrise, 2 Duha, 3 last third, 4 iftar or suhoor. */
+    var ringTarget: Int
+        get() = p.getInt(rk("ring_target"), 0).coerceIn(0, 4)
+        set(v) = p.edit().putInt(wk("ring_target"), v).apply()
+    /** 1x1 Hijri date in Arabic. */
+    var hijriArabic: Boolean
+        get() = p.getBoolean(rk("hijri_ar"), false)
+        set(v) = p.edit().putBoolean(wk("hijri_ar"), v).apply()
+    /** For screenshots: the kind of widget a made-up widget id stands for. */
+    var qaKind: Int
+        get() = p.getInt(rk("qa_kind"), 0)
+        set(v) = p.edit().putInt(wk("qa_kind"), v).apply()
+
     companion object Looks {
         const val LOOK_CUSTOM = 3
         val LOOK_NAMES = listOf("Clear", "Glass", "Solid", "Custom")

@@ -70,11 +70,16 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        /** Every placed widget, of all three sizes. */
+        /** Every placed widget, of every kind. */
         private fun ids(app: Context): IntArray {
             val m = AppWidgetManager.getInstance(app)
-            return listOf(SalahWidgetProvider::class.java, SalahWidget3::class.java, SalahWidget5::class.java)
-                .flatMap { m.getAppWidgetIds(ComponentName(app, it)).toList() }.toIntArray()
+            return Kind.values().flatMap { m.getAppWidgetIds(ComponentName(app, it.cls)).toList() }.toIntArray()
+        }
+
+        /** Which widget an id belongs to. A made-up id (screenshots) says its kind in its settings. */
+        fun kindOf(context: Context, id: Int): Kind {
+            val cls = runCatching { AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className }.getOrNull()
+            return Kind.values().firstOrNull { it.cls.name == cls } ?: Kind.values()[Prefs(context.applicationContext, id).qaKind.coerceIn(0, Kind.values().size - 1)]
         }
         fun placedCount(app: Context) = ids(app).size
 
@@ -99,8 +104,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         /** Every widget on the home screen with its width in columns, for the app's list of widgets. */
         fun allIds(app: Context): List<Pair<Int, String>> {
             val m = AppWidgetManager.getInstance(app)
-            return listOf(SalahWidget3::class.java to "3 columns", SalahWidgetProvider::class.java to "4 columns", SalahWidget5::class.java to "5 columns")
-                .flatMap { (cls, size) -> m.getAppWidgetIds(ComponentName(app, cls)).map { it to size } }
+            return Kind.values().flatMap { k -> m.getAppWidgetIds(ComponentName(app, k.cls)).map { it to k.title } }
         }
 
         /** Network call: run off the main thread. Redraws when done. */
@@ -153,10 +157,21 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val pts = (d..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) + listOfNotNull(PrayerCalc.maghribEnds(it, prefs)) }
             val iqamaEnds = pts.filter { it.salah }.map { it.at + prefs.iqama(it.key) * 60_000L }
             val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(Zones.current).toInstant().toEpochMilli()
-            return (pts.map { it.at } + iqamaEnds + midnightLocal).filter { it > now }.minOrNull()
+            // the 1x1 ring switches from hours and minutes to a ticking minutes-and-seconds an hour before
+            val hourBefore = pts.map { it.at - 3_600_000L } + iqamaEnds.map { it - 3_600_000L }
+            return (pts.map { it.at } + iqamaEnds + midnightLocal + hourBefore).filter { it > now }.minOrNull()
         }
 
-        private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
+        private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews =
+            when (val kind = kindOf(context, id)) {
+                Kind.RING -> OtherWidgets.ring(context, manager, id, prefs)
+                Kind.HIJRI -> OtherWidgets.hijri(context, id, prefs)
+                Kind.MONTH -> OtherWidgets.month(context, manager, id, prefs)
+                else -> buildMain(context, manager, id, prefs, kind)
+            }
+
+        /** The 4x3, 4x2 and 4x1 widgets: the same parts, with the sections chosen for each. */
+        private fun buildMain(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs, kind: Kind): RemoteViews {
             val layout = when (prefs.font) { 1 -> R.layout.widget_light; 2 -> R.layout.widget_condensed; 3 -> R.layout.widget_serif; 4 -> R.layout.widget_mono; else -> R.layout.widget }
             val v = RemoteViews(context.packageName, layout)
             val now = System.currentTimeMillis()
@@ -193,14 +208,24 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val rStrip = Renderer(density, scale, fam, fs, stripLook)
             val rBar = Renderer(density, scale, fam, fs, barLook)
             val today = PrayerCalc.today(now)
-            val fasting = prefs.showFastingOn(today)
+            // Which sections show, in order: 0 clock and weather, 1 times row, 2 prayer bar
+            val order: List<Int> = when (kind) {
+                Kind.TWO -> listOf(prefs.twoTop, when (prefs.twoTop) { 0 -> prefs.twoBottom; 1 -> 2; else -> 1 })
+                Kind.ONE -> listOf(prefs.oneShows)
+                else -> if (prefs.barFirst) listOf(0, 2, 1) else listOf(0, 1, 2)
+            }
+            val showTop = 0 in order; val showStrip = 1 in order; val showBar = 2 in order
+            val stripAfterBar = showStrip && showBar && order.indexOf(1) > order.indexOf(2)
+            val fasting = showBar && prefs.showFastingOn(today)
             fun hm(ms: Long): String {
                 val z = Instant.ofEpochMilli(ms).atZone(zone)
                 val h = if (h24) z.hour else (z.hour % 12).let { if (it == 0) 12 else it }
                 return "%d:%02d".format(h, z.minute)
             }
 
-            val widthPx = ((wDp - 24) * density).toInt().coerceAtLeast((180 * density).toInt())
+            // One margin all round; every section's visible edge sits on it
+            val margin = 16
+            val widthPx = ((wDp - 2 * margin) * density).toInt().coerceAtLeast((150 * density).toInt())
             val fastW = if (fasting) ((88 + 8) * density).toInt() else 0
             val barPx = widthPx - fastW
 
@@ -229,12 +254,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             if (prefs.bgOpacity > 0) {
                 v.setImageViewBitmap(R.id.bg_img, r.sky(wDp, hDp, prefs.bgOpacity))
                 v.setViewVisibility(R.id.bg_img, View.VISIBLE)
-                val pad = (12 * density).toInt()
-                v.setViewPadding(R.id.root, pad, pad, pad, pad)
-            } else {
-                v.setViewVisibility(R.id.bg_img, View.GONE)
-                v.setViewPadding(R.id.root, (12 * density).toInt(), (4 * density).toInt(), (12 * density).toInt(), (4 * density).toInt())
-            }
+            } else v.setViewVisibility(R.id.bg_img, View.GONE)
             // Section 1 (clock, weather, dates): its own panel, if given any opacity
             v.setInt(R.id.top_bg, "setColorFilter", look.panel)
             // Text of the top section in its ink
@@ -280,9 +300,30 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 (if (w != null) 30f else 0f) + rTop.textWidthDp(if (w != null) "${w.temp.roundToInt()}°" else "", 28f * scale, true),
                 wxLines.maxOf { rTop.textWidthDp(it, SMALL * scale) })
             val topPadDp = if (prefs.topOpacity > 0) 24f else 0f
-            val clockRoom = r.clockFitSp(wDp - 24 - topPadDp - 20 - wxW)
+            val clockRoom = r.clockFitSp(wDp - 2f * margin - topPadDp - 20 - wxW)
             val clockSp = minOf(prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f), clockRoom)
             v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
+            // Large digits carry their own space: about a fifth of their size above, a little at the left.
+            // Pull them in so the digits themselves sit on the margin lines.
+            val clockFirst = showTop && prefs.topOpacity == 0
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+                v.setViewLayoutMargin(R.id.clock, RemoteViews.MARGIN_START, if (prefs.topOpacity == 0) -0.05f * clockSp * fs else 0f, TypedValue.COMPLEX_UNIT_DIP)
+            val vMargin = if (kind == Kind.ONE) 8 else margin
+            val topPad = if (clockFirst) (vMargin - 0.2f * clockSp * fs).coerceAtLeast(2f) else vMargin.toFloat()
+            v.setViewPadding(R.id.root, (margin * density).toInt(), (topPad * density).toInt(), (margin * density).toInt(), (vMargin * density).toInt())
+
+            // Sections and the gaps between them. Spare height is shared by the gaps that show.
+            val stripTop = showStrip && !stripAfterBar
+            v.setViewVisibility(R.id.top_section, if (showTop) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.strip_img, if (stripTop) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.bar_row, if (showBar) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.strip_img_b, if (stripAfterBar) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.gap1, if (showTop && stripTop) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.gap2, if (showBar && (showTop || stripTop)) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.gap3, if (stripAfterBar) View.VISIBLE else View.GONE)
+            val single = order.size == 1
+            v.setViewVisibility(R.id.gap_top, if (single) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.gap_bot, if (single) View.VISIBLE else View.GONE)
 
             // The row of times
             val cells = s.strip.map { p ->
@@ -298,20 +339,28 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 }
                 Renderer.Cell(lines, hm(p.at), p.salah, mark)
             }
-            // Sections 2 and 3 share one height: the taller of the two sets it.
+            // A section with a visible box keeps its text 12 dp inside the box; a clear one puts its text on the margin.
+            val shadeNow = if (s.iqamaFor != null) maxOf(barShadeEff, 70) else barShadeEff
+            val stripBoxed = maxOf(prefs.stripShade, stripLook.stripMin) > 0
+            val barBoxed = shadeNow > 0
+            rStrip.sidePadDp = if (stripBoxed) 12f else 0f
+            rBar.sidePadDp = if (barBoxed) 12f else 0f
+            val rowPad = if (barBoxed) (12 * density).toInt() else 0
+            v.setViewPadding(R.id.head_row, rowPad, 0, rowPad, 0)
+            v.setViewPadding(R.id.foot_row, rowPad, 0, rowPad, 0)
+            // Two boxes side by side in height: the times row and the bar match when both are boxed.
             val padPx = (8 * density).toInt()
             val panelNatural = if (s.stages != null)
                 2 * padPx + r.textViewHeight(BODY) + r.stagesHeightPx()
             else
                 2 * padPx + r.singleHeightPx() + r.textViewHeight(BODY)
             val stripNatural = rStrip.stripNaturalHeight(widthPx, cells)
-            val shared = maxOf(panelNatural, stripNatural)
+            val matched = stripBoxed && barBoxed && showStrip && showBar
+            val shared = if (matched) maxOf(panelNatural, stripNatural) else 0
             // The times row sits above or below the bar, as chosen
-            val stripId = if (prefs.barFirst) R.id.strip_img_b else R.id.strip_img
-            v.setViewVisibility(R.id.strip_img, if (prefs.barFirst) View.GONE else View.VISIBLE)
-            v.setViewVisibility(R.id.strip_img_b, if (prefs.barFirst) View.VISIBLE else View.GONE)
-            v.setImageViewBitmap(stripId, rStrip.strip(widthPx, cells, prefs.stripShade, shared))
-            val extra = shared - panelNatural
+            val stripId = if (stripAfterBar) R.id.strip_img_b else R.id.strip_img
+            if (showStrip) v.setImageViewBitmap(stripId, rStrip.strip(widthPx, cells, prefs.stripShade, shared))
+            val extra = if (matched) shared - panelNatural else 0
             v.setViewPadding(R.id.panel, 0, padPx + extra / 2, 0, padPx + extra - extra / 2)
 
             // The bar
@@ -343,8 +392,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setChronometerCountDown(R.id.chrono_b, true)
             }
             // In the iqama window the panel stays well shaded so the countdown reads.
-            val shade = if (s.iqamaFor != null) maxOf(barShadeEff, 70) else barShadeEff
-            v.setInt(R.id.panel_bg, "setImageAlpha", (shade * 255 / 100).coerceIn(0, 255))
+            v.setInt(R.id.panel_bg, "setImageAlpha", (shadeNow * 255 / 100).coerceIn(0, 255))
 
             // Next fasting time, beside the bar: iftar during the day, suhoor from Maghrib until Fajr.
             if (fasting) {
@@ -376,6 +424,18 @@ open class SalahWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** The same widget, offered at 3 and 5 columns wide. The 4-wide one is SalahWidgetProvider. */
-class SalahWidget3 : SalahWidgetProvider()
-class SalahWidget5 : SalahWidgetProvider()
+/** The widgets on offer. Each is its own entry in the launcher's list; they share one engine. */
+enum class Kind(val cls: Class<*>, val title: String) {
+    FULL(SalahWidgetProvider::class.java, "Prayer times"),
+    TWO(SalahWidgetTwo::class.java, "Prayer times compact"),
+    ONE(SalahWidgetOne::class.java, "Next prayer bar"),
+    RING(RingWidget::class.java, "Next prayer"),
+    HIJRI(HijriWidget::class.java, "Hijri date"),
+    MONTH(MonthWidget::class.java, "Hijri month"),
+}
+
+class SalahWidgetTwo : SalahWidgetProvider()
+class SalahWidgetOne : SalahWidgetProvider()
+class RingWidget : SalahWidgetProvider()
+class HijriWidget : SalahWidgetProvider()
+class MonthWidget : SalahWidgetProvider()

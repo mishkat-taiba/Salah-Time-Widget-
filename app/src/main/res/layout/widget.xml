@@ -20,8 +20,16 @@
     android:paddingEnd="12dp"
     android:paddingBottom="4dp">
 
+    <!-- Spare height: shared by the gaps between the sections that show (and these two, for a single section) -->
+    <FrameLayout
+        android:id="@+id/gap_top"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
     <!-- Section 1: clock, weather and dates, with its own background -->
     <FrameLayout
+        android:id="@+id/top_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
@@ -156,20 +164,31 @@
     </LinearLayout>
     </FrameLayout>
 
+    <FrameLayout
+        android:id="@+id/gap1"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_weight="1" />
+
     <!-- All the times: drawn as one picture so every column fits -->
     <ImageView
         android:id="@+id/strip_img"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:adjustViewBounds="true"
         android:scaleType="fitCenter" />
 
+    <FrameLayout
+        android:id="@+id/gap2"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_weight="1" />
+
     <!-- The bar panel, with the next fasting time in a box on its right -->
     <LinearLayout
+        android:id="@+id/bar_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:orientation="horizontal">
 
     <FrameLayout
@@ -319,13 +338,24 @@
         </LinearLayout>
     </FrameLayout>
     </LinearLayout>
+    <FrameLayout
+        android:id="@+id/gap3"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_weight="1" />
+
     <!-- The times row again, for when it is set to come after the bar -->
     <ImageView
         android:id="@+id/strip_img_b"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:adjustViewBounds="true"
         android:scaleType="fitCenter" />
+    <FrameLayout
+        android:id="@+id/gap_bot"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
 </LinearLayout>
 </FrameLayout>

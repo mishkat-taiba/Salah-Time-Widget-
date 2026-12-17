@@ -31,6 +31,8 @@ open class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         widgetId = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        // screenshots: a made-up widget id, standing for the kind of widget given
+        intent.getIntExtra("qa_kind", -1).takeIf { it >= 0 && widgetId != 0 }?.let { Prefs(this, widgetId).qaKind = it }
         if (widgetId != 0) {
             // Opened from a widget (when added, or from its own settings): the widget is kept whatever happens here
             setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
@@ -231,8 +233,10 @@ open class SettingsActivity : Activity() {
     private fun widget(col: LinearLayout) {
         if (widgetId == 0) { widgetList(col); return }
         val prefs = Prefs(this, widgetId)
+        val kind = SalahWidgetProvider.kindOf(this, widgetId)
+        previewKind = kind
         ui.compact = true
-        ui.header(col, "This widget", backAction())
+        ui.header(col, kind.title, backAction())
 
         // Live preview of this widget, shrunk to fit, over a neutral ground so the see-through parts show
         val holder = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
@@ -242,39 +246,72 @@ open class SettingsActivity : Activity() {
         previewFrame = frame
         refreshPreview()
 
+        val main = kind == Kind.FULL || kind == Kind.TWO || kind == Kind.ONE
+        // Which sections this widget shows
+        val showsTop = when (kind) { Kind.FULL -> true; Kind.TWO -> prefs.twoTop == 0; else -> false }
+        val showsTimes = when (kind) { Kind.FULL -> true; Kind.TWO -> prefs.twoTop == 1 || (prefs.twoTop == 0 && prefs.twoBottom == 1) || prefs.twoTop == 2; Kind.ONE -> prefs.oneShows == 1; else -> false }
+        val showsBar = when (kind) { Kind.FULL -> true; Kind.TWO -> prefs.twoTop != 0 || prefs.twoBottom == 2; Kind.ONE -> prefs.oneShows == 2; else -> false }
+
         // Appearance
         val c1 = ui.card(col)
         val themeOpts = listOf("Same as app · " + THEME_NAMES[this.prefs.theme]) + THEME_NAMES
         val swatches = listOf(palette(this.prefs.theme).bg) + THEME_NAMES.indices.map { palette(it).bg }
         ui.dropRow(c1, "Theme", themeOpts, prefs.widgetTheme + 1, swatches = swatches) { prefs.widgetTheme = it - 1; render() }
-        ui.segRow(c1, "Look", LOOK_NAMES, prefs.look, info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one. Custom gives you a slider for the whole widget and for each section: 0% is see-through, 100% solid.") { prefs.look = it; render() }
-        if (prefs.look == LOOK_CUSTOM) {
-            ui.sliderRow(c1, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
-            ui.sliderRow(c1, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
-            ui.sliderRow(c1, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
-            ui.sliderRow(c1, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
+        if (main) {
+            ui.segRow(c1, "Look", LOOK_NAMES, prefs.look, info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one. Custom gives you a slider for the whole widget and for each section: 0% is see-through, 100% solid.") { prefs.look = it; render() }
+            if (prefs.look == LOOK_CUSTOM) {
+                ui.sliderRow(c1, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
+                if (showsTop) ui.sliderRow(c1, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
+                if (showsTimes) ui.sliderRow(c1, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
+                if (showsBar) ui.sliderRow(c1, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
+            }
+            ui.switchRow(c1, "Keep key info readable", prefs.keepReadable, info = "A faint shade behind the next prayer and the bar when they sit on the wallpaper, so they read on a busy picture.") { prefs.keepReadable = it; refreshPreview() }
+        } else {
+            // the small widgets: a box or none
+            ui.segRow(c1, "Look", LOOK_NAMES.take(3), prefs.look.coerceAtMost(2), info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one.") { prefs.look = it; refreshPreview() }
         }
-        ui.switchRow(c1, "Keep key info readable", prefs.keepReadable, info = "A faint shade behind the next prayer and the bar when they sit on the wallpaper, so they read on a busy picture.") { prefs.keepReadable = it; refreshPreview() }
 
-        // Layout
+        // What it shows
         val c2 = ui.card(col, 8)
-        ui.segRow(c2, "Under the clock", listOf("Times", "Bar"), if (prefs.barFirst) 1 else 0, info = "Which comes first below the clock: the row of times, or the prayer bar.") { prefs.barFirst = it == 1; refreshPreview() }
-        ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, info = "Single: from this prayer to the next. Stages: the bar split at sunrise and Duha by day, and at midnight and the last third by night.") { prefs.timeline = it; refreshPreview() }
-        ui.segRow(c2, "Fasting box", listOf("Ramadan", "Always", "Off"), prefs.fastingMode, info = "A small box beside the bar: time till iftar by day, and until suhoor ends by night.") { prefs.fastingMode = it; refreshPreview() }
+        val sections = listOf("Clock and weather", "Times row", "Prayer bar")
+        when (kind) {
+            Kind.FULL -> ui.segRow(c2, "Under the clock", listOf("Times", "Bar"), if (prefs.barFirst) 1 else 0, info = "Which comes first below the clock: the row of times, or the prayer bar.") { prefs.barFirst = it == 1; refreshPreview() }
+            Kind.TWO -> {
+                ui.dropRow(c2, "Top", sections, prefs.twoTop) { prefs.twoTop = it; if (it != 0) prefs.twoBottom = if (it == 1) 2 else 1; render() }
+                val bottomOpts = if (prefs.twoTop == 0) listOf(1, 2) else listOf(if (prefs.twoTop == 1) 2 else 1)
+                if (bottomOpts.size > 1) ui.dropRow(c2, "Bottom", bottomOpts.map { sections[it] }, bottomOpts.indexOf(prefs.twoBottom).coerceAtLeast(0)) { prefs.twoBottom = bottomOpts[it]; render() }
+                else ui.navRow(c2, "Bottom", sections[bottomOpts[0]]) {}
+            }
+            Kind.ONE -> ui.dropRow(c2, "Shows", sections.drop(1), prefs.oneShows - 1) { prefs.oneShows = it + 1; render() }
+            Kind.RING -> ui.dropRow(c2, "Counts to", listOf("Next prayer", "Sunrise", "Duha", "Last third", "Iftar or suhoor"), prefs.ringTarget) { prefs.ringTarget = it; render() }
+            Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
+            Kind.MONTH -> ui.navRow(c2, "Shows", "This Hijri month") {}
+        }
+        if (showsBar) {
+            ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, info = "Single: from this prayer to the next. Stages: the bar split at sunrise and Duha by day, and at midnight and the last third by night.") { prefs.timeline = it; refreshPreview() }
+            ui.segRow(c2, "Fasting box", listOf("Ramadan", "Always", "Off"), prefs.fastingMode, info = "A small box beside the bar: time till iftar by day, and until suhoor ends by night.") { prefs.fastingMode = it; refreshPreview() }
+        }
+        if ((showsBar || (kind == Kind.RING && prefs.ringTarget == 0)) && prefs.ishaFixed)
+            ui.segRow(c2, "After Maghrib", listOf("Shafaq", "Isha"), prefs.afterMaghrib, info = "Whether the countdown after Maghrib runs to the end of Maghrib's time (Shafaq), or straight to Isha.") { prefs.afterMaghrib = it; refreshPreview() }
 
         // Size, font and the extra times
-        val c3 = ui.card(col, 8)
-        ui.pairSegRow(c3, "Clock", listOf("S", "M", "L"), prefs.clockSize, "Text", listOf("S", "M", "L"), prefs.textSize) { which, v ->
-            if (which == 0) prefs.clockSize = v else prefs.textSize = v; refreshPreview()
+        if (main) {
+            val c3 = ui.card(col, 8)
+            if (showsTop) ui.pairSegRow(c3, "Clock", listOf("S", "M", "L"), prefs.clockSize, "Text", listOf("S", "M", "L"), prefs.textSize) { which, v ->
+                if (which == 0) prefs.clockSize = v else prefs.textSize = v; refreshPreview()
+            } else ui.segRow(c3, "Text", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it; refreshPreview() }
+            ui.dropRow(c3, "Font", FONT_NAMES, prefs.font) { prefs.font = it; render() }
+            if (showsTimes) {
+                val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Shafaq", "midnight" to "Midnight", "lastthird" to "Last \u2153")
+                val keys = EXTRA_KEYS.filter { it != "maghribend" || prefs.ishaFixed }
+                val chosen = keys.count { prefs.shows(it) }
+                ui.chipsRow(c3, "Extra times in the row (up to $MAX_EXTRAS)", keys.map { names.getValue(it) }, keys.map { prefs.shows(it) },
+                    allowed = { chosen < MAX_EXTRAS }) { i, v -> prefs.setShows(keys[i], v); render() }
+            }
         }
-        ui.dropRow(c3, "Font", FONT_NAMES, prefs.font) { prefs.font = it; render() }
-        val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Shafaq", "midnight" to "Midnight", "lastthird" to "Last \u2153")
-        val keys = EXTRA_KEYS.filter { it != "maghribend" || prefs.ishaFixed }
-        val chosen = keys.count { prefs.shows(it) }
-        ui.chipsRow(c3, "Extra times in the row (up to $MAX_EXTRAS)", keys.map { names.getValue(it) }, keys.map { prefs.shows(it) },
-            allowed = { chosen < MAX_EXTRAS }) { i, v -> prefs.setShows(keys[i], v); render() }
     }
 
+    private var previewKind = Kind.FULL
     private val PREVIEW_SCALE = 0.68f
     private var previewFrame: android.widget.FrameLayout? = null
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -287,19 +324,24 @@ open class SettingsActivity : Activity() {
         val frame = previewFrame ?: return
         val rv = runCatching { SalahWidgetProvider.preview(this, widgetId) }.getOrNull() ?: return
         val view = runCatching { rv.apply(this, frame) }.getOrNull() ?: return
-        // Lay the widget out at full width, then show it at PREVIEW_SCALE so the settings fit on one screen
-        val full = resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) - ui.px(20)
+        // Lay the widget out at its size on a phone, then show it smaller so the settings fit on one screen
+        val small = previewKind == Kind.RING || previewKind == Kind.HIJRI
+        val full = if (small) ui.px(76) else resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) - ui.px(20)
+        val scale = if (small) 1.2f else PREVIEW_SCALE
+        val fixedH = when (previewKind) { Kind.RING, Kind.HIJRI -> ui.px(88); Kind.TWO -> ui.px(210); Kind.ONE -> ui.px(96); else -> 0 }
         view.measure(android.view.View.MeasureSpec.makeMeasureSpec(full, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+            if (fixedH > 0) android.view.View.MeasureSpec.makeMeasureSpec(fixedH, android.view.View.MeasureSpec.EXACTLY)
+            else android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
         val h = view.measuredHeight
         val pad = ui.px(10)
         frame.removeAllViews()
-        view.pivotX = 0f; view.pivotY = 0f; view.scaleX = PREVIEW_SCALE; view.scaleY = PREVIEW_SCALE
+        view.pivotX = 0f; view.pivotY = 0f; view.scaleX = scale; view.scaleY = scale
         frame.addView(view, android.widget.FrameLayout.LayoutParams(full, h).apply { leftMargin = pad; topMargin = pad })
-        frame.layoutParams = frame.layoutParams.apply { width = (full * PREVIEW_SCALE).toInt() + 2 * pad; height = (h * PREVIEW_SCALE).toInt() + 2 * pad }
+        frame.layoutParams = frame.layoutParams.apply { width = (full * scale).toInt() + 2 * pad; height = (h * scale).toInt() + 2 * pad }
         // a cover so taps on the preview don't open the app's screens
         frame.addView(android.view.View(this).apply { isClickable = true }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
+
 
 
     /** From the app: every widget on the home screen, each opening its own settings. */

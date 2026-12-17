@@ -49,6 +49,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var ui: Ui
     private lateinit var prefs: Prefs
     private var tab = "prayers"
+    /** Where Back goes from an occasion page: the year's list, or the calendar. */
+    private var subBack: String? = null
     private var sub: String? = null          // month, prepare, compare
     private var day = 0L                     // the day Today shows
     private var month: YearMonth = YearMonth.now(Zones.current)
@@ -112,7 +114,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onBackPressed() {
         when {
             setupStep > 1 -> { setupStep--; render() }
-            sub != null -> { sub = null; render() }
+            sub != null -> { sub = subBack; subBack = null; render() }
             tab != "prayers" -> { tab = "prayers"; render() }
             else -> super.onBackPressed()
         }
@@ -132,7 +134,11 @@ class MainActivity : Activity(), SensorEventListener {
         root.addView(View(this).apply { setBackgroundColor(ui.p.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         root.addView(tabBar())
         when (tab) {
-            "calendar" -> calendar(content)
+            "calendar" -> when {
+                sub?.startsWith("occasion:") == true -> occasionPage(content, sub!!.substringAfter(':'))
+                sub == "year" -> yearPage(content)
+                else -> calendar(content)
+            }
             "weather" -> if (sub == "compare") compare(content) else weather(content)
             "qibla" -> qiblaPage(content)
             else -> when (sub) {
@@ -452,8 +458,61 @@ class MainActivity : Activity(), SensorEventListener {
             found++
             val when_ = if (k == 1L) "Tomorrow" else "in $k days"
             ui.navRow(card, name, when_, "${hd.first} ${PrayerCalc.HIJRI_MONTHS[hd.second]} · " +
-                LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE d MMM", en))) {}
+                LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE d MMM", en))) { openOccasion(hd.second, hd.first) }
         }
+        ui.navRow(card, "More", "The year ahead") { subBack = null; sub = "year"; render() }
+    }
+
+    private fun openOccasion(month: Int, day: Int, from: String? = sub) {
+        val key = Occasions.keyFor(month, day) ?: return
+        subBack = from; sub = "occasion:$key"; render()
+    }
+
+    /** Every marked date of the coming twelve months. */
+    private fun yearPage(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        ui.header(col, "The year ahead", { sub = null; render() })
+        val todayEd = PrayerCalc.today(System.currentTimeMillis())
+        var card: LinearLayout? = null
+        var lastMonth = -1
+        var shownTen = false
+        for (k in 0L..365L) {
+            val ed = todayEd + k
+            val hd = PrayerCalc.hijri(ed, prefs)
+            val label = IslamicDates.label(hd.second, hd.first) ?: continue
+            if (hd.second == 11 && hd.first in 2..8) continue // the first ten days: listed once, on the 1st
+            if (hd.second == 11 && hd.first == 1) { if (shownTen) continue; shownTen = true }
+            if (hd.second != lastMonth) {
+                ui.section(col, "${PrayerCalc.HIJRI_MONTHS[hd.second]} ${hd.third}")
+                card = ui.card(col); lastMonth = hd.second
+            }
+            val when_ = when (k) { 0L -> "Today"; 1L -> "Tomorrow"; else -> "in $k days" }
+            ui.navRow(card!!, label.substringBefore(" (").let { if (it.startsWith("Odd night")) "Odd night of the last ten" else it }, when_,
+                "${hd.first} ${PrayerCalc.HIJRI_MONTHS[hd.second]} · " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", en))) {
+                openOccasion(hd.second, hd.first, "year")
+            }
+        }
+        ui.caption(col, "Dates follow the calculation set in Settings. Months that begin with the sighting of the moon may start a day later. The white days, 13 to 15 of each month, are on the calendar.")
+    }
+
+    /** A short page on one marked date. */
+    private fun occasionPage(content: FrameLayout, key: String) {
+        val o = Occasions.of(key) ?: run { sub = null; calendar(content); return }
+        val col = ui.scrollPage(content)
+        ui.header(col, o.title, { sub = subBack; subBack = null; render() })
+        // Arabic name, a little larger for reading
+        col.addView(ui.text(o.arabic, 22f, ui.p.accent).apply { setPadding(0, 0, 0, ui.px(2)) }, ui.lp())
+        ui.subtitle(col, o.whenText)
+        fun block(title: String, body: String) {
+            ui.section(col, title)
+            val c = ui.card(col)
+            c.addView(ui.text(body, Tok.BODY, ui.p.text, lines = 40).apply { setLineSpacing(0f, 1.3f); setPadding(0, ui.px(14), 0, ui.px(14)) }, ui.lp())
+        }
+        block("What it is", o.what)
+        block("What is done", o.practice)
+        o.note?.let { block("Note", it) }
+        block("Sources", o.sources)
+        ui.caption(col, "Brief notes for reference. For rulings, ask a scholar you trust.")
     }
 
     private fun monthBlock(days: List<Long>, todayEd: Long, first: Boolean): LinearLayout {
@@ -497,7 +556,11 @@ class MainActivity : Activity(), SensorEventListener {
             val h = PrayerCalc.hijri(ed, prefs)
             IslamicDates.label(h.second, h.first)?.let { l -> l to "${LocalDate.ofEpochDay(ed).dayOfMonth} · ${l.substringBefore(" (")}" }
         }.distinctBy { it.first }.map { it.second }
-        for (l in key) block.addView(ui.text(l, Tok.CAPTION, ui.p.muted).apply { setPadding(0, ui.px(6), 0, 0) }, ui.lp())
+        for (l in key) block.addView(ui.text(l, Tok.CAPTION, ui.p.muted).apply {
+            setPadding(0, ui.px(6), 0, ui.px(6))
+            // each line of the key opens the page on that date
+            Occasions.keyForLine(l)?.let { k -> setOnClickListener { subBack = null; sub = "occasion:$k"; render() } }
+        }, ui.lp())
         return block
     }
 
@@ -514,6 +577,8 @@ class MainActivity : Activity(), SensorEventListener {
         val bar = View(this).apply { background = ui.round(ui.p.text, 1f); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 0.85f else 0f }
         cell.addView(bar, LinearLayout.LayoutParams(ui.px(14), ui.px(2)).apply { topMargin = ui.px(3); bottomMargin = ui.px(3) })
         cell.addView(ui.text((if (hijriFirst) g else h.first).toString(), Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp())
+        // a marked day opens its page
+        if (Occasions.keyFor(h.second, h.first) != null) cell.setOnClickListener { openOccasion(h.second, h.first) }
         return cell
     }
 

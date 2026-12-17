@@ -47,11 +47,22 @@ run() { # condition size(unused) density fontscale theme
     sleep 3
     shot "set-$p"
   done
-  # A widget's own settings, with its live preview (on the emulator's wallpaper)
-  adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId 7 >/dev/null
-  sleep 4
-  shot "widget-config"
+  # Each widget's own settings, with its live preview: made-up ids standing for each kind
+  k=0
+  for kind in full two one ring hijri month; do
+    adb shell am force-stop $PKG
+    adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((7 + k)) --ei qa_kind $k >/dev/null
+    sleep 4
+    shot "widget-$kind"
+    k=$((k + 1))
+  done
+  # Occasion page and the year ahead
+  for sub in occasion:isra year; do
+    adb shell am force-stop $PKG
+    adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme "$5" --ei qa_setup 0 --es tab calendar --es qa_sub "$sub" >/dev/null
+    sleep 4
+    shot "cal-${sub#occasion:}"
+  done
 }
 
 # The device is 1080 px wide: density sets the width in dp (440: 393 dp, 480: 360 dp, 270: 640 dp unfolded)

@@ -54,21 +54,6 @@
         </receiver>
 
         <receiver
-            android:name=".SalahWidget3"
-            android:exported="true"
-            android:label="@string/widget_name3">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info3" />
-        </receiver>
-        <receiver
             android:name=".SalahWidgetProvider"
             android:exported="true"
             android:label="@string/widget_name">
@@ -84,9 +69,9 @@
                 android:resource="@xml/widget_info" />
         </receiver>
         <receiver
-            android:name=".SalahWidget5"
+            android:name=".SalahWidgetTwo"
             android:exported="true"
-            android:label="@string/widget_name5">
+            android:label="@string/widget_name_two">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -96,7 +81,67 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info5" />
+                android:resource="@xml/widget_info_two" />
+        </receiver>
+        <receiver
+            android:name=".SalahWidgetOne"
+            android:exported="true"
+            android:label="@string/widget_name_one">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_one" />
+        </receiver>
+        <receiver
+            android:name=".RingWidget"
+            android:exported="true"
+            android:label="@string/widget_name_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_ring" />
+        </receiver>
+        <receiver
+            android:name=".HijriWidget"
+            android:exported="true"
+            android:label="@string/widget_name_hijri">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_hijri" />
+        </receiver>
+        <receiver
+            android:name=".MonthWidget"
+            android:exported="true"
+            android:label="@string/widget_name_month">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_month" />
         </receiver>
     </application>
 </manifest>

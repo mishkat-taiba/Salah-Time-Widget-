@@ -1,0 +1,153 @@
+package com.mishkat.salahwidget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The 1x1 widgets (next-prayer ring, Hijri date) and the Hijri month. */
+object OtherWidgets {
+    /** Below this, the box is see-through enough that the ink follows the wallpaper. */
+    private const val CLEAR = 30
+
+    private class Base(val v: RemoteViews, val wDp: Int, val hDp: Int, val density: Float, val theme: WidgetLook, val ink: WidgetLook, val r: Renderer)
+
+    private fun base(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs, layout: Int, defW: Int, defH: Int): Base {
+        val v = RemoteViews(context.packageName, layout)
+        val opts = manager.getAppWidgetOptions(id)
+        val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: defW
+        val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: defH
+        val density = context.resources.displayMetrics.density
+        val themeIdx = prefs.widgetThemeResolved
+        val theme = WidgetLook.of(themeIdx)
+        val ink = if (prefs.bgOpacity < CLEAR) WidgetLook.onWall(themeIdx, SalahWidgetProvider.lightWallpaper(context)) else theme
+        val r = Renderer(density, 1f, "sans-serif", context.resources.configuration.fontScale, ink)
+        if (prefs.bgOpacity > 0) {
+            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(wDp, hDp, prefs.bgOpacity))
+            v.setViewVisibility(R.id.bg_img, View.VISIBLE)
+        } else v.setViewVisibility(R.id.bg_img, View.GONE)
+        return Base(v, wDp, hDp, density, theme, ink, r)
+    }
+
+    private fun open(context: Context, code: Int, tab: String) = PendingIntent.getActivity(context, code,
+        Intent(context, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** What the ring counts down to: where it starts, where it ends, the name under it, and its colour. */
+    private data class Span(val from: Long, val to: Long, val name: String, val iqama: Boolean)
+
+    private fun span(now: Long, prefs: Prefs): Span {
+        val d = PrayerCalc.today(now)
+        fun pts(): List<Point> = (d - 1..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) + listOfNotNull(PrayerCalc.maghribEnds(it, prefs)) }
+            .sortedBy { it.at }
+        fun nextOf(key: String) = pts().first { it.key == key && it.at > now }
+        fun lastBefore() = pts().last { it.at <= now }.at
+        return when (prefs.ringTarget) {
+            1 -> Span(lastBefore(), nextOf("sunrise").at, "Sunrise", false)
+            2 -> Span(lastBefore(), nextOf("duha").at, "Duha", false)
+            3 -> Span(lastBefore(), nextOf("lastthird").at, "Last third", false)
+            4 -> {
+                val today = PrayerCalc.dayTimes(d, prefs)
+                when {
+                    now < today[0].at -> Span(PrayerCalc.dayTimes(d - 1, prefs)[5].at, today[0].at, "Suhoor", false)
+                    now < today[5].at -> Span(today[0].at, today[5].at, "Iftar", false)
+                    else -> Span(today[5].at, PrayerCalc.dayTimes(d + 1, prefs)[0].at, "Suhoor", false)
+                }
+            }
+            else -> {
+                val s = Schedule.at(now, prefs)
+                if (s.iqamaFor != null) Span(s.iqamaFor.at, s.iqamaAt, "Iqama", true)
+                else Span(s.from.at, s.to.at, if (s.to.key == "maghribend") "Shafaq" else s.to.name, false)
+            }
+        }
+    }
+
+    fun ring(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
+        val b = base(context, manager, id, prefs, R.layout.widget_ring, 72, 90)
+        val v = b.v
+        val now = System.currentTimeMillis()
+        val sp = span(now, prefs)
+        val frac = if (sp.to > sp.from) ((now - sp.from).toFloat() / (sp.to - sp.from)) else 0f
+        val colour = if (sp.iqama) prefs.iqamaColor else b.ink.fill
+        v.setImageViewBitmap(R.id.ring_img, b.r.ring((48 * b.density).toInt(), frac, colour))
+        val left = (sp.to - now).coerceAtLeast(0)
+        // Over an hour: hours and minutes, redrawn each minute. Under an hour: minutes and seconds, ticking.
+        if (left >= 3_600_000L) {
+            val mins = left / 60_000
+            v.setTextViewText(R.id.ring_text, "%d:%02d".format(mins / 60, mins % 60))
+            v.setViewVisibility(R.id.ring_text, View.VISIBLE)
+            v.setViewVisibility(R.id.ring_chrono, View.GONE)
+            v.setChronometer(R.id.ring_chrono, 0, null, false)
+        } else {
+            v.setChronometer(R.id.ring_chrono, SystemClock.elapsedRealtime() + left, null, true)
+            v.setChronometerCountDown(R.id.ring_chrono, true)
+            v.setViewVisibility(R.id.ring_chrono, View.VISIBLE)
+            v.setViewVisibility(R.id.ring_text, View.GONE)
+        }
+        v.setTextViewText(R.id.ring_name, sp.name)
+        for (t in intArrayOf(R.id.ring_text, R.id.ring_chrono, R.id.ring_name)) v.setTextColor(t, b.ink.ink)
+        v.setOnClickPendingIntent(R.id.root1, open(context, 4000 + id, if (prefs.ringTarget == 0) "prepare" else "prayers"))
+        return v
+    }
+
+    /** Short month names, so they fit a 1x1. */
+    private val SHORT = listOf("Muharram", "Safar", "Rabi' I", "Rabi' II", "Jumada I", "Jumada II",
+        "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhul Qa'dah", "Dhul Hijjah")
+
+    fun hijri(context: Context, id: Int, prefs: Prefs): RemoteViews {
+        val b = base(context, AppWidgetManager.getInstance(context), id, prefs, R.layout.widget_hijri, 72, 90)
+        val v = b.v
+        val h = PrayerCalc.hijri(PrayerCalc.today(System.currentTimeMillis()), prefs)
+        if (prefs.hijriArabic) {
+            v.setTextViewText(R.id.h_month, Arabic.MONTHS[h.second])
+            v.setTextViewText(R.id.h_day, Arabic.digits(h.first))
+            v.setTextViewText(R.id.h_year, Arabic.digits(h.third))
+            // Arabic set a little larger, to match the Latin in weight
+            v.setTextViewTextSize(R.id.h_month, TypedValue.COMPLEX_UNIT_SP, 14f)
+            v.setTextViewTextSize(R.id.h_year, TypedValue.COMPLEX_UNIT_SP, 13f)
+        } else {
+            v.setTextViewText(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
+            v.setTextViewText(R.id.h_day, h.first.toString())
+            v.setTextViewText(R.id.h_year, h.third.toString())
+        }
+        v.setTextColor(R.id.h_month, b.ink.fill)
+        v.setTextColor(R.id.h_day, b.ink.ink)
+        v.setTextColor(R.id.h_year, b.ink.inkSoft)
+        v.setOnClickPendingIntent(R.id.root1, open(context, 5000 + id, "calendar"))
+        return v
+    }
+
+    fun month(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
+        val b = base(context, manager, id, prefs, R.layout.widget_month, 300, 290)
+        val v = b.v
+        val today = PrayerCalc.today(System.currentTimeMillis())
+        val h = PrayerCalc.hijri(today, prefs)
+        val start = today - (h.first - 1)
+        val len = if (PrayerCalc.hijri(start + 29, prefs).first == 1) 29 else 30
+        val days = (start until start + len).toList()
+        val first = LocalDate.ofEpochDay(start).dayOfWeek.value % 7 // Sunday first
+        v.setTextViewText(R.id.m_title, "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
+        val a = LocalDate.ofEpochDay(days.first()); val z = LocalDate.ofEpochDay(days.last())
+        val fm = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
+        v.setTextViewText(R.id.m_sub, if (a.month == z.month) z.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
+            else "${a.format(fm)} – ${z.format(fm)} ${z.year}")
+        v.setTextColor(R.id.m_title, b.ink.ink)
+        v.setTextColor(R.id.m_sub, b.ink.inkSoft)
+        val wPx = ((b.wDp - 32) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
+        val hPx = ((b.hDp - 32 - 26) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
+        v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, days, first, today,
+            hijriOf = { ed -> PrayerCalc.hijri(ed, prefs).let { it.first to it.second } },
+            marked = { ed -> PrayerCalc.hijri(ed, prefs).let { IslamicDates.label(it.second, it.first) != null } },
+            white = { ed -> PrayerCalc.hijri(ed, prefs).let { IslamicDates.whiteDay(it.second, it.first) } },
+            greg = { ed -> LocalDate.ofEpochDay(ed).dayOfMonth }))
+        v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
+        return v
+    }
+}

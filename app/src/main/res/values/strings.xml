@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mawqut</string>
-    <string name="widget_name">Salah times 4 wide</string>
-    <string name="widget_name3">Salah times 3 wide</string>
-    <string name="widget_name5">Salah times 5 wide</string>
-    <string name="widget_desc3">3 columns: times in two rows</string>
-    <string name="widget_desc4">4 columns</string>
-    <string name="widget_desc5">5 columns: the full row of times</string>
+    <string name="widget_name">Prayer times</string>
+    <string name="widget_name_two">Prayer times compact</string>
+    <string name="widget_name_one">Next prayer bar</string>
+    <string name="widget_name_ring">Next prayer</string>
+    <string name="widget_name_hijri">Hijri date</string>
+    <string name="widget_name_month">Hijri month</string>
+    <string name="desc_full">Clock, weather, the day\'s times and the prayer bar</string>
+    <string name="desc_two">Any two: clock and weather, times, prayer bar</string>
+    <string name="desc_one">The prayer bar or the row of times</string>
+    <string name="desc_ring">A ring that fills until the next prayer</string>
+    <string name="desc_hijri">Today\'s Hijri date</string>
+    <string name="desc_month">The Hijri month, with Gregorian dates</string>
 </resources>

@@ -219,7 +219,8 @@ object Schedule {
         // Single bar: from the last salah to the next salah. The only other stops are sunrise (the end of Fajr)
         // and, if chosen, midnight (the end of Isha). Duha and the last third never interrupt it.
         val full = (days.values.flatten() + nights.values.flatten()).sortedBy { it.at }
-        val anchors = full.filter { it.salah || it.key == "sunrise" || it.key == "maghribend" || (prefs.ishaEndsMidnight && it.key == "midnight") }
+        // After Maghrib: to the end of its time (Shafaq), or straight to Isha, as chosen
+        val anchors = full.filter { it.salah || it.key == "sunrise" || (it.key == "maghribend" && prefs.afterMaghrib == 0) || (prefs.ishaEndsMidnight && it.key == "midnight") }
         val barFrom = anchors.last { it.at <= now }
         val barTo = anchors.first { it.at > now }
         // Highlight in the row: the prayer whose time it is now. It moves only when the next period begins.

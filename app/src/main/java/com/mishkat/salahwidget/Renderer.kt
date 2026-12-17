@@ -116,8 +116,12 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     /** One column of the row of times. mark: a soft plate behind it (next salah, or the iqama window), or null. */
     data class Cell(val lines: List<String>, val time: String, val salah: Boolean, val mark: Int?)
 
-    /** Same inner margin as the bar panel, so both sections line up. */
-    val sidePad get() = dp(12f)
+    /**
+     * Inner side margin of a section: 12 dp when it has a visible box (its text sits inside the box),
+     * 0 when it is clear (its text sits on the widget's margin line).
+     */
+    var sidePadDp = 12f
+    val sidePad get() = dp(sidePadDp)
 
     private fun stripPaint(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size
@@ -143,49 +147,26 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         return maxOf(n, stripPaint(timeSz * kt).measureText(c.time))
     }
 
-    /** Where a long name may break onto a second line. */
-    private fun breakName(n: String): List<String> = when (n) {
-        "Midnight" -> listOf("Mid-", "night")
-        "Sunrise" -> listOf("Sun-", "rise")
-        "Maghrib" -> listOf("Magh-", "rib")
-        "Jumu'ah" -> listOf("Jumu-", "'ah")
-        else -> if (' ' in n) listOf(n.substringBefore(' '), n.substringAfter(' ')) else listOf(n)
-    }
-
     /**
-     * Work out rows and type sizes. Every name keeps one size: a name that does not fit runs to two lines.
-     * Only if that is still not enough does everything shrink together.
+     * Rows and type size. Names never break or wrap. If the row is too wide, everything shrinks together,
+     * to 90% at most; past that the last extra time is dropped, and so on. Only a row of the five prayers
+     * alone shrinks further.
      */
     private fun layoutStrip(widthPx: Int, cells: List<Cell>): StripLayout {
         val inner = widthPx - 2 * sidePad
-        val minGap = dp(12f)
-        fun total(row: List<Cell>, k: Float, kt: Float) = row.sumOf { colWidth(it, k, k, kt).toDouble() }.toFloat() + minGap * (row.size - 1)
-        var all = cells
-        var rows = listOf(all)
-        fun worst(k: Float, kt: Float) = rows.maxOf { total(it, k, kt) }
-        // Wrap the names that are wider than their time, widest first, until the row fits.
-        val tp = stripPaint(timeSz)
-        val np = stripPaint(nameSal)
-        val order = all.indices.sortedByDescending { np.measureText(all[it].lines.joinToString(" ")) - tp.measureText(all[it].time) }
-        for (i in order) {
-            if (worst(1f, 1f) <= inner) break
-            val c = all[i]
-            if (c.lines.size == 1 && np.measureText(c.lines[0]) > tp.measureText(c.time)) {
-                val broken = breakName(c.lines[0])
-                if (broken.size > 1) { all = all.toMutableList().also { it[i] = c.copy(lines = broken) }; rows = listOf(all) }
-            }
+        val minGap = dp(4f)
+        fun total(row: List<Cell>, k: Float) = row.sumOf { colWidth(it, k, k, k).toDouble() }.toFloat() + minGap * (row.size - 1)
+        var row = cells
+        var k = 1f
+        while (total(row, k) > inner) {
+            if (k > 0.9f) { k = maxOf(0.9f, k * 0.98f); continue }
+            val drop = row.indexOfLast { !it.salah }
+            if (drop >= 0) { row = row.toMutableList().also { it.removeAt(drop) }; k = 1f; continue }
+            k *= 0.98f
+            if (k < 0.5f) break
         }
-        // Very narrow widgets: two rows.
-        if (worst(0.8f, 0.8f) > inner) rows = listOf(all.take(5), all.drop(5))
-        var k = 1f; var kt = 1f
-        var guard = 0
-        while (worst(k, kt) > inner && guard++ < 60) { k *= 0.98f; kt *= 0.98f }
-        val lineH = nameSal * k * 1.2f
-        val natural = rows.sumOf { row ->
-            val content = lineH * (row.maxOf { it.lines.size } - 1) + nameSal * k * cap + nameToTime + timeSz * kt * cap + timeToLine + lineW / 2
-            (padV + content + padV).toDouble()
-        }.toFloat() + rowGap * (rows.size - 1)
-        return StripLayout(rows, k, k, kt, natural)
+        val natural = padV + nameSal * k * cap + nameToTime + timeSz * k * cap + timeToLine + lineW / 2 + padV
+        return StripLayout(listOf(row), k, k, k, natural)
     }
 
     fun stripNaturalHeight(widthPx: Int, cells: List<Cell>): Int = layoutStrip(widthPx, cells).natural.toInt()
@@ -223,7 +204,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                 if (c.mark != null) {
                     val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.mark ?: 0 }
                     val m = padV * 0.6f
-                    cv.drawRoundRect(RectF(cx - w / 2 - dp(7f), top + padV - m, cx + w / 2 + dp(7f), top + padV + content + m), dp(10f), dp(10f), plate)
+                    val pl = maxOf(0f, cx - w / 2 - dp(7f)); val pr = minOf(widthPx.toFloat(), cx + w / 2 + dp(7f))
+                    cv.drawRoundRect(RectF(pl, top + padV - m, pr, top + padV + content + m), dp(10f), dp(10f), plate)
                 }
                 val col = if (c.salah) ink else (ink and 0x00FFFFFF) or 0xC8000000.toInt()
                 val np = stripPaint(if (c.salah) nameSal * L.k else nameAux * L.ka).apply { color = col }
@@ -349,6 +331,57 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         }
         val ty = barTop + dp(10f) + dp(8f) - small.ascent()
         pts.forEachIndexed { i, p -> place(small, fmt(p.at, h24), i, ty) }
+        return bmp
+    }
+
+    /** The 1x1 ring: a track and the share of the period gone, with round ends. */
+    fun ring(sizePx: Int, frac: Float, colour: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sw = dp(4f)
+        val r = RectF(sw / 2 + dp(1f), sw / 2 + dp(1f), sizePx - sw / 2 - dp(1f), sizePx - sw / 2 - dp(1f))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND }
+        if (look.shadow != 0) p.setShadowLayer(dp(1.5f), 0f, dp(0.5f), look.shadow)
+        p.color = if (look.light) 0x33000000 else 0x4DFFFFFF
+        c.drawOval(r, p)
+        p.color = colour
+        if (frac > 0.005f) c.drawArc(r, -90f, 360f * frac.coerceIn(0f, 1f), false, p)
+        return bmp
+    }
+
+    /**
+     * A Hijri month as a grid: week-day letters, then each day with its Hijri number large and the
+     * Gregorian date small under it. Today has a ring, marked days are gold, the white days underlined.
+     */
+    fun month(widthPx: Int, heightPx: Int, days: List<Long>, firstWeekday: Int, today: Long,
+              hijriOf: (Long) -> Pair<Int, Int>, marked: (Long) -> Boolean, white: (Long) -> Boolean, greg: (Long) -> Int): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rows = (firstWeekday + days.size + 6) / 7
+        val head = dp(18f)
+        val cw = widthPx / 7f
+        val rh = (heightPx - head) / rows
+        val big = text(minOf(15f, rh / dp(1f) * 0.42f / (fontScale * scale)).coerceAtLeast(9f), ink, false).apply { textAlign = Paint.Align.CENTER }
+        val small = text(minOf(10f, rh / dp(1f) * 0.28f / (fontScale * scale)).coerceAtLeast(7f), dim, false).apply { textAlign = Paint.Align.CENTER }
+        val wk = text(10f, dim, false).apply { textAlign = Paint.Align.CENTER }
+        listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { i, l -> c.drawText(l, cw * i + cw / 2, head - dp(6f), wk) }
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f); color = look.fill }
+        val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1.6f); strokeCap = Paint.Cap.ROUND; color = ink }
+        days.forEachIndexed { i, ed ->
+            val slot = firstWeekday + i
+            val cx = cw * (slot % 7) + cw / 2
+            val top = head + rh * (slot / 7)
+            val h = hijriOf(ed)
+            val bigY = top + rh * 0.5f
+            big.color = if (marked(ed)) look.fill else ink
+            c.drawText(h.first.toString(), cx, bigY, big)
+            c.drawText(greg(ed).toString(), cx, bigY + small.textSize * 1.25f, small)
+            if (white(ed)) c.drawLine(cx - dp(5f), bigY + dp(3f), cx + dp(5f), bigY + dp(3f), ul)
+            if (ed == today) {
+                val rw = minOf(cw, rh) * 0.46f
+                c.drawRoundRect(RectF(cx - rw, top + rh * 0.08f, cx + rw, top + rh * 0.95f), dp(8f), dp(8f), ring)
+            }
+        }
         return bmp
     }
 
