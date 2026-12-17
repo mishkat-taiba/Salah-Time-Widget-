@@ -101,6 +101,11 @@ class Ui(val a: Activity) {
     private val d = a.resources.displayMetrics.density
     fun px(v: Number) = (v.toFloat() * d).toInt()
 
+    /** Dense pages (a widget's settings, meant to fit on one screen): rows of 46 instead of 52. */
+    var compact = false
+    private val rowMin get() = if (compact) 46 else Tok.ROW
+    private val rowPad get() = if (compact) 6 else 8
+
     fun applyWindow() {
         a.window.statusBarColor = p.bg
         a.window.navigationBarColor = p.bg
@@ -213,7 +218,7 @@ class Ui(val a: Activity) {
      * info: an explanation kept behind a small (i) after the label; tapping it shows or hides the text.
      */
     private fun rowShell(label: String, caption: String?, info: String? = null): Pair<LinearLayout, LinearLayout> {
-        val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
+        val row = horizontal().apply { minimumHeight = px(rowMin); setPadding(0, px(rowPad), 0, px(rowPad)) }
         val left = vertical()
         if (info == null) left.addView(text(label, Tok.BODY, p.text, lines = 3), lp())
         else {
@@ -341,11 +346,11 @@ class Ui(val a: Activity) {
      */
     fun chipsRow(card: LinearLayout, title: String, names: List<String>, on: List<Boolean>, allowed: (Int) -> Boolean, onToggle: (Int, Boolean) -> Unit): View {
         val CHIP = 13.5f
-        val box = vertical().apply { setPadding(0, px(12), 0, px(12)) }
+        val box = vertical().apply { setPadding(0, px(10), 0, px(10)) }
         box.addView(text(title, Tok.BODY, p.text, lines = 2), lp())
         var line = horizontal(); var used = 0f
         val room = rowRoom.toFloat()
-        box.addView(line, lp().apply { topMargin = px(10) })
+        box.addView(line, lp().apply { topMargin = px(8) })
         names.forEachIndexed { i, n ->
             val w = measure(n, CHIP) + px(18)
             if (used > 0 && used + w > room) { line = horizontal(); used = 0f; box.addView(line, lp().apply { topMargin = px(8) }) }
@@ -365,7 +370,7 @@ class Ui(val a: Activity) {
 
     /** Two segmented controls in one row, each after its own label (Clock S M L, Text S M L). */
     fun pairSegRow(card: LinearLayout, l1: String, o1: List<String>, s1: Int, l2: String, o2: List<String>, s2: Int, onPick: (Int, Int) -> Unit): View {
-        val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
+        val row = horizontal().apply { minimumHeight = px(rowMin); setPadding(0, px(rowPad), 0, px(rowPad)) }
         fun half(label: String, opts: List<String>, sel: Int, which: Int): LinearLayout {
             val h = horizontal()
             h.addView(text(label, Tok.BODY, p.text), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(8) })

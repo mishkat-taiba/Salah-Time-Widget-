@@ -231,6 +231,7 @@ open class SettingsActivity : Activity() {
     private fun widget(col: LinearLayout) {
         if (widgetId == 0) { widgetList(col); return }
         val prefs = Prefs(this, widgetId)
+        ui.compact = true
         ui.header(col, "This widget", backAction())
 
         // Live preview of this widget, shrunk to fit, over a neutral ground so the see-through parts show
@@ -274,7 +275,7 @@ open class SettingsActivity : Activity() {
             allowed = { chosen < MAX_EXTRAS }) { i, v -> prefs.setShows(keys[i], v); render() }
     }
 
-    private val PREVIEW_SCALE = 0.74f
+    private val PREVIEW_SCALE = 0.68f
     private var previewFrame: android.widget.FrameLayout? = null
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val previewRun = Runnable { drawPreview() }
