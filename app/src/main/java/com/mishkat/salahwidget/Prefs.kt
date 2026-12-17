@@ -291,12 +291,13 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         set(v) = p.edit().putInt(wk("timeline"), v).apply()
     /** Clock: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 M, 1 L, 2 XL under "clock". */
     var clockSize: Int
-        get() = if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }
+        get() = (if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }).coerceIn(0, 2)
         set(v) = p.edit().putInt(wk("clock2"), v).apply()
     /** Text: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 S, 1 M, 2 L under "text". */
     var textSize: Int
-        get() = if (p.contains(rk("text2"))) p.getInt(rk("text2"), 2) else p.getInt("text", 1) + 1
-        set(v) = p.edit().putInt(wk("text2"), v).apply()
+        // Small, Medium (default), Large
+        get() = if (p.contains(rk("text3"))) p.getInt(rk("text3"), 1) else if (p.contains(rk("text2"))) p.getInt(rk("text2"), 1).coerceAtMost(2) else 1
+        set(v) = p.edit().putInt(wk("text3"), v.coerceIn(0, 2)).apply()
     /** 0 clear, 1 tinted */
     var background: Int
         get() = p.getInt(rk("bg"), 0)
@@ -328,8 +329,9 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getInt("col_next", DEFAULT_NEXT_COLOR)
         set(v) = p.edit().putInt("col_next", v).apply()
     var iqamaColor: Int
-        get() = p.getInt(rk("col_iqama"), DEFAULT_IQAMA_COLOR)
-        set(v) = p.edit().putInt(wk("col_iqama"), v).apply()
+        // part of the theme now: each theme has its own iqama colour
+        get() = palette(widgetThemeResolved).iqama
+        set(v) {}
 
     // Weather saved from the last fetch
     var wxAt: Long
@@ -339,6 +341,18 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getString("wx_json", "")!!
         set(v) = p.edit().putString("wx_json", v).apply()
 
-    fun clockSp(): Float = when (clockSize) { 0 -> 64f; 2 -> 88f; 3 -> 100f; else -> 76f }
-    fun textScale(): Float = when (textSize) { 0 -> 0.78f; 1 -> 0.88f; 3 -> 1.15f; else -> 1f }
+    fun clockSp(): Float = when (clockSize) { 0 -> 64f; 2 -> 88f; else -> 76f }
+    fun textScale(): Float = when (textSize) { 0 -> 0.78f; 2 -> 1f; else -> 0.88f }
+
+    /** Widget backgrounds, 0 (see-through) to 100 (solid): the whole widget, then each section. */
+    var bgOpacity: Int
+        get() = p.getInt(rk("op_bg"), 85)
+        set(v) = p.edit().putInt(wk("op_bg"), v.coerceIn(0, 100)).apply()
+    var topOpacity: Int
+        get() = p.getInt(rk("op_top"), 0)
+        set(v) = p.edit().putInt(wk("op_top"), v.coerceIn(0, 100)).apply()
+    /** Below the clock: false = times row then bar, true = bar then times row. */
+    var barFirst: Boolean
+        get() = p.getBoolean(rk("bar_first"), false)
+        set(v) = p.edit().putBoolean(wk("bar_first"), v).apply()
 }

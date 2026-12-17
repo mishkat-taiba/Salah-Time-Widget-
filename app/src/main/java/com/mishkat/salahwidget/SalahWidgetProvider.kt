@@ -77,6 +77,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         }
         fun placedCount(app: Context) = ids(app).size
 
+        /** This widget as it looks now, for the live preview in its settings. */
+        fun preview(context: Context, id: Int): RemoteViews =
+            build(context.applicationContext, AppWidgetManager.getInstance(context), id, Prefs(context.applicationContext, id))
+
         /** Every widget on the home screen with its width in columns, for the app's list of widgets. */
         fun allIds(app: Context): List<Pair<Int, String>> {
             val m = AppWidgetManager.getInstance(app)
@@ -171,17 +175,35 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             fun tab(code: Int, t: String) = PendingIntent.getActivity(context, code,
                 Intent(context, MainActivity::class.java).putExtra("tab", t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, Intent(context, SettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            // Tapping the widget's empty space opens this widget's own settings
+            v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 1000 + id,
+                Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             val clockApp = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             v.setOnClickPendingIntent(R.id.clock, PendingIntent.getActivity(context, 10, clockApp, PendingIntent.FLAG_IMMUTABLE))
             v.setOnClickPendingIntent(R.id.date, tab(11, "calendar"))
             v.setOnClickPendingIntent(R.id.wx_box, tab(12, "weather"))
             v.setOnClickPendingIntent(R.id.strip_img, tab(13, "prayers"))
+            v.setOnClickPendingIntent(R.id.strip_img_b, tab(13, "prayers"))
             v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
             v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
             // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
             val panelColor = look.panel
-            v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
+            // The whole widget's background: the theme's sky with a few stars, at the chosen opacity
+            if (prefs.bgOpacity > 0) {
+                v.setImageViewBitmap(R.id.bg_img, r.sky(wDp, hDp, prefs.bgOpacity))
+                v.setViewVisibility(R.id.bg_img, View.VISIBLE)
+                val pad = (12 * density).toInt()
+                v.setViewPadding(R.id.root, pad, pad, pad, pad)
+            } else {
+                v.setViewVisibility(R.id.bg_img, View.GONE)
+                v.setViewPadding(R.id.root, (12 * density).toInt(), (4 * density).toInt(), (12 * density).toInt(), (4 * density).toInt())
+            }
+            // Section 1 (clock, weather, dates): its own panel, if given any opacity
+            v.setInt(R.id.top_bg, "setColorFilter", look.panel)
+            v.setInt(R.id.top_bg, "setImageAlpha", (prefs.topOpacity * 255 / 100).coerceIn(0, 255))
+            val tp = if (prefs.topOpacity > 0) (12 * density).toInt() else 0
+            v.setViewPadding(R.id.top, tp, if (tp > 0) (8 * density).toInt() else 0, tp, if (tp > 0) (10 * density).toInt() else 0)
 
             // Clock: smaller when the widget is short
             val clockRoom = r.clockFitSp(wDp - 24 - 125 * fit) // measured, leaving room for the weather
@@ -234,7 +256,11 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 2 * padPx + r.singleHeightPx() + r.textViewHeight(BODY)
             val stripNatural = r.stripNaturalHeight(widthPx, cells)
             val shared = maxOf(panelNatural, stripNatural)
-            v.setImageViewBitmap(R.id.strip_img, r.strip(widthPx, cells, prefs.stripShade, shared))
+            // The times row sits above or below the bar, as chosen
+            val stripId = if (prefs.barFirst) R.id.strip_img_b else R.id.strip_img
+            v.setViewVisibility(R.id.strip_img, if (prefs.barFirst) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.strip_img_b, if (prefs.barFirst) View.VISIBLE else View.GONE)
+            v.setImageViewBitmap(stripId, r.strip(widthPx, cells, prefs.stripShade, shared))
             val extra = shared - panelNatural
             v.setViewPadding(R.id.panel, 0, padPx + extra / 2, 0, padPx + extra - extra / 2)
 

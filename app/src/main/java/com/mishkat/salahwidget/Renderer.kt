@@ -216,6 +216,36 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         return bmp
     }
 
+    /**
+     * The widget's background: the theme's ground as one rounded box, with a scatter of faint stars
+     * gathered in the top corner (dark themes only). Drawn at low resolution and stretched, so it stays small.
+     */
+    fun sky(wDp: Int, hDp: Int, opacity: Int): Bitmap {
+        val k = 1.5f
+        val w = (wDp * k).toInt().coerceAtLeast(10); val h = (hDp * k).toInt().coerceAtLeast(10)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val a = opacity * 255 / 100
+        val ground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(a, Color.red(look.tint), Color.green(look.tint), Color.blue(look.tint)) }
+        val radius = 24f * k
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, ground)
+        if (!look.light) {
+            // the same stars every time: a fixed seed, thinning out away from the top right corner
+            val rnd = java.util.Random(1448)
+            val star = Paint(Paint.ANTI_ALIAS_FLAG)
+            repeat(46) {
+                val fx = 1f - Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.75f
+                val fy = Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.6f
+                val x = fx * w; val y = fy * h
+                val near = (fx - 0.25f).coerceAtLeast(0f) * (1f - fy)
+                val size = (0.6f + rnd.nextFloat() * (if (rnd.nextInt(9) == 0) 1.6f else 0.8f)) * k
+                star.color = Color.argb((a * (0.25f + 0.6f * near * rnd.nextFloat())).toInt().coerceIn(0, 255), 255, 250, 235)
+                c.drawCircle(x, y, size, star)
+            }
+        }
+        return bmp
+    }
+
     /** Largest clock size (sp) whose widest time, such as "12:59", fits in this many dp. */
     fun clockFitSp(roomDp: Float): Float {
         val p = Paint().apply { textSize = 100f * density * fontScale; typeface = bold }

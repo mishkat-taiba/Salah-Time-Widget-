@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -229,11 +230,40 @@ open class SettingsActivity : Activity() {
         if (widgetId == 0) { widgetList(col); return }
         val prefs = Prefs(this, widgetId)
         ui.header(col, "This widget", backAction())
-        ui.subtitle(col, "These settings are for this widget only. Prayer times, location and themes for the app are in the app's Settings.")
+
+        // Live preview of this widget, over a neutral ground so the see-through parts show
+        val frame = android.widget.FrameLayout(this).apply { background = ui.round(0xFF3A4150.toInt(), 22f); setPadding(ui.px(10), ui.px(10), ui.px(10), ui.px(10)) }
+        col.addView(frame, ui.lp().apply { bottomMargin = ui.px(6) })
+        previewFrame = frame
+        refreshPreview()
+        ui.caption(col, "These settings are for this widget only.")
+
         ui.section(col, "Theme")
         val th = ui.card(col)
         ui.choiceRow(th, "Same as the app", prefs.widgetTheme < 0, THEME_NAMES[this.prefs.theme]) { prefs.widgetTheme = -1; render() }
         THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(th, n, prefs.widgetTheme == i) { prefs.widgetTheme = i; render() } }
+        ui.caption(col, "The theme sets every colour on the widget, the iqama colour included.")
+
+        ui.section(col, "Backgrounds")
+        val bg = ui.card(col)
+        ui.sliderRow(bg, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
+        ui.sliderRow(bg, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
+        ui.sliderRow(bg, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
+        ui.sliderRow(bg, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
+        ui.caption(col, "0% is fully see-through, 100% is solid.")
+
+        ui.section(col, "Layout")
+        val c2 = ui.card(col)
+        ui.segRow(c2, "Under the clock", listOf("Times row first", "Bar first"), if (prefs.barFirst) 1 else 0) { prefs.barFirst = it == 1; refreshPreview() }
+        ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, "Stages: split at sunrise and Duha by day, and at midnight and the last third by night") { prefs.timeline = it; refreshPreview() }
+        ui.switchRow(c2, "Fasting box", prefs.showFasting, "Time till iftar, or until suhoor ends") { prefs.showFasting = it; refreshPreview() }
+
+        ui.section(col, "Size")
+        val c3 = ui.card(col)
+        ui.segRow(c3, "Clock", listOf("S", "M", "L"), prefs.clockSize) { prefs.clockSize = it; refreshPreview() }
+        ui.segRow(c3, "Text", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it; refreshPreview() }
+        ui.navRow(c3, "Font", FONT_NAMES[prefs.font]) { open("font") }
+
         ui.section(col, "Extra times in the row")
         val c = ui.card(col)
         val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Maghrib ends (Shafaq)", "midnight" to "Midnight", "lastthird" to "Last third")
@@ -244,19 +274,23 @@ open class SettingsActivity : Activity() {
             ui.switchRow(c, names.getValue(k), on, enabled = on || chosen < MAX_EXTRAS) { v -> prefs.setShows(k, v); render() }
         }
         ui.caption(col, "Up to $MAX_EXTRAS extra times fit in the widget. Today and the month view show every time.")
-        ui.section(col, "Layout")
-        val c2 = ui.card(col)
-        ui.segRow(c2, "Timeline", listOf("Single", "Stages"), prefs.timeline) { prefs.timeline = it }
-        ui.switchRow(c2, "Fasting box", prefs.showFasting, "Time till iftar, or until suhoor ends") { prefs.showFasting = it }
-        ui.segRow(c2, "Clock size", listOf("S", "M", "L", "XL"), prefs.clockSize) { prefs.clockSize = it }
-        ui.segRow(c2, "Text size", listOf("S", "M", "L", "XL"), prefs.textSize) { prefs.textSize = it }
-        ui.navRow(c2, "Font", FONT_NAMES[prefs.font]) { open("font") }
-        ui.section(col, "Shading and colour")
-        val c3 = ui.card(col)
-        ui.segRow(c3, "Background", listOf("Clear", "Tinted"), prefs.background) { prefs.background = it }
-        ui.sliderRow(c3, "Times row shade", prefs.stripShade) { prefs.stripShade = it }
-        ui.sliderRow(c3, "Bar shade", prefs.barShade) { prefs.barShade = it }
-        ui.colorRow(c3, "Iqama colour", prefs.iqamaColor) { prefs.iqamaColor = it }
+    }
+
+    private var previewFrame: android.widget.FrameLayout? = null
+    private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val previewRun = Runnable { drawPreview() }
+
+    /** Redraws the preview shortly after the last change, so sliders stay smooth. */
+    private fun refreshPreview() { previewHandler.removeCallbacks(previewRun); previewHandler.postDelayed(previewRun, 120) }
+
+    private fun drawPreview() {
+        val frame = previewFrame ?: return
+        val rv = runCatching { SalahWidgetProvider.preview(this, widgetId) }.getOrNull() ?: return
+        val view = runCatching { rv.apply(this, frame) }.getOrNull() ?: return
+        frame.removeAllViews()
+        frame.addView(view, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // a cover so taps on the preview don't open the app's screens
+        frame.addView(android.view.View(this).apply { isClickable = true }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     /** From the app: every widget on the home screen, each opening its own settings. */

@@ -49,15 +49,17 @@ object Tok {
 
 data class Palette(
     val bg: Int, val card: Int, val line: Int, val text: Int, val muted: Int,
-    val plate: Int, val accent: Int, val ctrl: Int, val light: Boolean = false
+    val plate: Int, val accent: Int, val ctrl: Int, val light: Boolean = false,
+    /** The iqama window's colour on the widget: part of the theme. */
+    val iqama: Int = 0xFF7BE3B0.toInt()
 )
 
 fun palette(i: Int): Palette = when (i) {
     // Night navy: the icon's colours, the default
-    0 -> Palette(0xFF08101C.toInt(), 0xFF111C2C.toInt(), 0xFF1E2B40.toInt(), 0xFFECEFF4.toInt(), 0xFF8D9AB0.toInt(), 0xFF1A2740.toInt(), 0xFFF2C66D.toInt(), 0xFF17243A.toInt())
-    2 -> Palette(0xFF0E1C18.toInt(), 0xFF152B25.toInt(), 0xFF1F3A32.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FA89E.toInt(), 0xFF21443A.toInt(), 0xFFC8B47A.toInt(), 0xFF1C352E.toInt())
-    3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt())
-    4 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true)
+    0 -> Palette(0xFF08101C.toInt(), 0xFF111C2C.toInt(), 0xFF1E2B40.toInt(), 0xFFECEFF4.toInt(), 0xFF8D9AB0.toInt(), 0xFF1A2740.toInt(), 0xFFF2C66D.toInt(), 0xFF17243A.toInt(), iqama = 0xFF4FB08F.toInt())
+    2 -> Palette(0xFF0E1C18.toInt(), 0xFF152B25.toInt(), 0xFF1F3A32.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FA89E.toInt(), 0xFF21443A.toInt(), 0xFFC8B47A.toInt(), 0xFF1C352E.toInt(), iqama = 0xFF5FA0C8.toInt())
+    3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt(), iqama = 0xFF6FAE8F.toInt())
+    4 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Classic: the look of the first settings screen
     else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
 }

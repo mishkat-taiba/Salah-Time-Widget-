@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- The widget's own background: the theme's sky, drawn as one picture, at the chosen opacity -->
+    <ImageView
+        android:id="@+id/bg_img"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+
+<LinearLayout
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -8,6 +19,24 @@
     android:paddingTop="4dp"
     android:paddingEnd="12dp"
     android:paddingBottom="4dp">
+
+    <!-- Section 1: clock, weather and dates, with its own background -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+    <ImageView
+        android:id="@+id/top_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_panel_solid" />
+
+    <LinearLayout
+        android:id="@+id/top"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
     <!-- Time on the left, weather on the right -->
     <LinearLayout
@@ -88,6 +117,9 @@
         android:shadowRadius="4"
         android:textColor="#EEFFFFFF"
         android:textSize="15sp" />
+
+    </LinearLayout>
+    </FrameLayout>
 
     <!-- All the times: drawn as one picture so every column fits -->
     <ImageView
@@ -252,4 +284,13 @@
         </LinearLayout>
     </FrameLayout>
     </LinearLayout>
+    <!-- The times row again, for when it is set to come after the bar -->
+    <ImageView
+        android:id="@+id/strip_img_b"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:adjustViewBounds="true"
+        android:scaleType="fitCenter" />
 </LinearLayout>
+</FrameLayout>
