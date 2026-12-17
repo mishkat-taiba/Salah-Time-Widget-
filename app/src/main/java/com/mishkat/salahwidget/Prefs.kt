@@ -434,6 +434,6 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         const val LOOK_CUSTOM = 3
         val LOOK_NAMES = listOf("Clear", "Glass", "Solid", "Custom")
         /** whole widget, clock and weather, times row, prayer bar */
-        val LOOKS = listOf(intArrayOf(0, 0, 0, 0), intArrayOf(55, 0, 15, 25), intArrayOf(100, 0, 20, 40))
+        val LOOKS = listOf(intArrayOf(0, 0, 0, 0), intArrayOf(55, 0, 15, 25), intArrayOf(100, 0, 0, 0)) // Solid: the box is already behind everything, so no section boxes
     }
 }
