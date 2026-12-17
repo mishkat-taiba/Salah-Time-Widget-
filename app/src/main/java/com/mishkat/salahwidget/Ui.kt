@@ -100,6 +100,29 @@ class StarSky(private val bg: Int, private val dark: Boolean, private val densit
     @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
 }
 
+/**
+ * The app's ground for every theme but Night navy (which keeps StarSky): the theme colour with the same
+ * picture as its widgets, drawn once at the screen's size and kept.
+ */
+class ThemeSky(private val bg: Int, private val theme: Int, private val density: Float) : android.graphics.drawable.Drawable() {
+    private var cache: android.graphics.Bitmap? = null
+    override fun draw(c: Canvas) {
+        val w = bounds.width(); val h = bounds.height()
+        if (w <= 0 || h <= 0) return
+        val bmp = cache?.takeIf { it.width == w && it.height == h } ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val bc = Canvas(b)
+            bc.drawColor(bg)
+            // a little quieter than on the widgets, as the app has more to read over it
+            Motifs.draw(bc, w.toFloat(), h.toFloat(), density, theme, bg, 0.8f, false)
+            cache = b
+        }
+        c.drawBitmap(bmp, bounds.left.toFloat(), bounds.top.toFloat(), null)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
+}
+
 class Ui(val a: Activity) {
     val prefs = Prefs(a)
     val p = palette(prefs.theme)
@@ -118,7 +141,7 @@ class Ui(val a: Activity) {
     }
 
     /** The screen's ground, with stars on dark themes. */
-    fun sky() = StarSky(p.bg, !p.light, d)
+    fun sky(): android.graphics.drawable.Drawable = if (prefs.theme == Motifs.NAVY) StarSky(p.bg, !p.light, d) else ThemeSky(p.bg, prefs.theme, d)
 
     fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = r * d }
     fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
