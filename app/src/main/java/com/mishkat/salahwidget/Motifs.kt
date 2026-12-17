@@ -165,20 +165,20 @@ object Motifs {
 
     private fun paper(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean) {
         // squared paper
-        val grid = stroke(0.5f * u).apply { color = argb(0x2F5D50, 0.07f * fa); strokeCap = Paint.Cap.BUTT }
+        val grid = stroke(0.5f * u).apply { color = argb(0x2F5D50, 0.11f * fa); strokeCap = Paint.Cap.BUTT }
         val cell = 5 * u
         var x = 0f; while (x <= w) { c.drawLine(x, 0f, x, h, grid); x += cell }
         var y = 0f; while (y <= h) { c.drawLine(0f, y, w, y, grid); y += cell }
         // the red margin
         val m = (if (small) 8 else 10) * u
-        c.drawLine(m, 0f, m, h, stroke(0.8f * u).apply { color = argb(PAPER_RED, 0.45f * fa); strokeCap = Paint.Cap.BUTT })
+        c.drawLine(m, 0f, m, h, stroke(0.8f * u).apply { color = argb(PAPER_RED, 0.55f * fa); strokeCap = Paint.Cap.BUTT })
         if (small) return
         // a ten-pointed star mid-construction, in grey pencil: the circle, the guides, the star, the compass marks
         val grey = 0x6F7277
         val r = min(min(w, h) * 0.22f, 44 * u); val cx = w - r * 1.35f; val cy = r * 1.35f
-        val thin = stroke(0.6f * u).apply { color = argb(grey, 0.14f * fa) }
+        val thin = stroke(0.6f * u).apply { color = argb(grey, 0.19f * fa) }
         c.drawCircle(cx, cy, r, thin)
-        val dashed = stroke(0.6f * u).apply { color = argb(grey, 0.14f * fa); pathEffect = DashPathEffect(floatArrayOf(1.6f * u, 1.8f * u), 0f); strokeCap = Paint.Cap.BUTT }
+        val dashed = stroke(0.6f * u).apply { color = argb(grey, 0.19f * fa); pathEffect = DashPathEffect(floatArrayOf(1.6f * u, 1.8f * u), 0f); strokeCap = Paint.Cap.BUTT }
         for (k in 0 until 5) {
             val a = (-Math.PI / 2 + k * Math.PI / 5).toFloat()
             c.drawLine(cx - r * 1.2f * cos(a), cy - r * 1.2f * sin(a), cx + r * 1.2f * cos(a), cy + r * 1.2f * sin(a), dashed)
@@ -189,15 +189,15 @@ object Motifs {
             if (k == 0) star.moveTo(cx + r * cos(a), cy + r * sin(a)) else star.lineTo(cx + r * cos(a), cy + r * sin(a))
         }
         star.close()
-        c.drawPath(star, stroke(0.85f * u).apply { color = argb(grey, 0.28f * fa) })
-        val marks = stroke(0.6f * u).apply { color = argb(grey, 0.18f * fa) }
+        c.drawPath(star, stroke(0.85f * u).apply { color = argb(grey, 0.38f * fa) })
+        val marks = stroke(0.6f * u).apply { color = argb(grey, 0.24f * fa) }
         for (k in 0 until 10) {
             val a = -Math.PI / 2 + k * Math.PI / 5
             val px = cx + r * cos(a).toFloat(); val py = cy + r * sin(a).toFloat()
             val start = Math.toDegrees(a + Math.PI - 0.5).toFloat()
             c.drawArc(RectF(px - 3 * u, py - 3 * u, px + 3 * u, py + 3 * u), start, Math.toDegrees(1.0).toFloat(), false, marks)
         }
-        c.drawCircle(cx, cy, 0.9f * u, fill().apply { color = argb(grey, 0.28f * fa) })
+        c.drawCircle(cx, cy, 0.9f * u, fill().apply { color = argb(grey, 0.38f * fa) })
     }
 
     private const val GOLD = 0xD9B25C
