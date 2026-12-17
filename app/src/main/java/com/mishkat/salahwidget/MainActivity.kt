@@ -283,7 +283,7 @@ class MainActivity : Activity(), SensorEventListener {
         val needPx = ui.px(first + widths.sum() + 8 + 2 * cardPad)
         val roomPx = resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE)
         val scroll = needPx > roomPx
-        val holder = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(cardPad), ui.px(2), ui.px(cardPad), ui.px(2)) }
+        val holder = ui.vertical().apply { background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(cardPad), ui.px(2), ui.px(cardPad), ui.px(2)) }
         val card = ui.vertical()
         if (scroll) {
             holder.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(card, ViewGroup.LayoutParams(needPx - ui.px(2 * cardPad), ViewGroup.LayoutParams.WRAP_CONTENT)) })
@@ -514,7 +514,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun monthBlock(days: List<Long>, todayEd: Long, first: Boolean): LinearLayout {
         val hijriFirst = prefs.calendarHijriFirst
-        val block = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
+        val block = ui.vertical().apply { background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         val h0 = PrayerCalc.hijri(days.first(), prefs)
         val g0 = LocalDate.ofEpochDay(days.first()); val g1 = LocalDate.ofEpochDay(days.last())
         val hijriName = "${PrayerCalc.HIJRI_MONTHS[h0.second]} ${h0.third}"
@@ -570,9 +570,9 @@ class MainActivity : Activity(), SensorEventListener {
             setColor(ui.p.plate); cornerRadius = ui.px(Tok.PLATE).toFloat(); setStroke(ui.px(1.5f), ui.p.accent)
         }
         cell.addView(ui.text((if (hijriFirst) h.first else g).toString(), Tok.BODY, if (event) ui.p.accent else ui.p.text, medium = event).apply { gravity = Gravity.CENTER }, ui.lp())
-        // The white-days line sits between the two numbers, clear of both
-        val bar = View(this).apply { background = ui.round(ui.p.text, 1f); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 0.85f else 0f }
-        cell.addView(bar, LinearLayout.LayoutParams(ui.px(14), ui.px(2)).apply { topMargin = ui.px(3); bottomMargin = ui.px(3) })
+        // The White Days: a small dot in the accent colour between the two numbers, as on the month widget
+        val dot = View(this).apply { background = ui.oval(ui.p.accent); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 1f else 0f }
+        cell.addView(dot, LinearLayout.LayoutParams(ui.px(4), ui.px(4)).apply { topMargin = ui.px(2); bottomMargin = ui.px(2); gravity = Gravity.CENTER_HORIZONTAL })
         cell.addView(ui.text((if (hijriFirst) g else h.first).toString(), Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp())
         // a marked day opens its page
         if (Occasions.keyFor(h.second, h.first) != null) cell.setOnClickListener { openOccasion(h.second, h.first) }
@@ -633,7 +633,7 @@ class MainActivity : Activity(), SensorEventListener {
             for (c in 0 until per) {
                 if (r * per + c >= tiles.size) { line.addView(View(this), ui.lp(0, 1, 1f).apply { marginStart = ui.px(Tok.GAP / 2) }); continue }
                 val (label, value) = tiles[r * per + c]
-                val t = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(12)) }
+                val t = ui.vertical().apply { background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(12)) }
                 t.addView(ui.text(label, Tok.CAPTION, ui.p.muted), ui.lp())
                 t.addView(ui.text(value, Tok.BODY).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
                 line.addView(t, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (c > 0) marginStart = ui.px(Tok.GAP / 2) })
@@ -645,7 +645,7 @@ class MainActivity : Activity(), SensorEventListener {
         val hourly = o.getJSONObject("hourly")
         val times = hourly.getJSONArray("time")
         val nowMs = System.currentTimeMillis()
-        val strip = ui.horizontal().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(8), ui.px(10), ui.px(8), ui.px(10)) }
+        val strip = ui.horizontal().apply { background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(8), ui.px(10), ui.px(8), ui.px(10)) }
         var shown = 0
         for (i in 0 until times.length()) {
             val t = runCatching { java.time.LocalDateTime.parse(times.getString(i)).atZone(zone).toInstant().toEpochMilli() }.getOrNull() ?: continue
@@ -759,7 +759,7 @@ class MainActivity : Activity(), SensorEventListener {
         col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
         val sm = getSystemService(SensorManager::class.java)
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
+        val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
         tip.addView(accuracyDot, LinearLayout.LayoutParams(ui.px(8), ui.px(8)).apply { topMargin = ui.px(6); marginEnd = ui.px(12) })
         val tt = ui.vertical()

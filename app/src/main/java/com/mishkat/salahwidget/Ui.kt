@@ -143,6 +143,9 @@ class Ui(val a: Activity) {
     /** The screen's ground, with stars on dark themes. */
     fun sky(): android.graphics.drawable.Drawable = if (prefs.theme == Motifs.NAVY) StarSky(p.bg, !p.light, d) else ThemeSky(p.bg, prefs.theme, d)
 
+    /** Cards are half see-through, so each theme's picture shows through them faintly. */
+    val cardFill: Int get() = (p.card and 0xFFFFFF) or (0x80 shl 24)
+
     fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = r * d }
     fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
@@ -281,7 +284,7 @@ class Ui(val a: Activity) {
 
     /** A card. Rows added to it get a hairline between them. */
     fun card(col: LinearLayout, top: Int = 0): LinearLayout {
-        val c = vertical().apply { background = round(p.card, Tok.RADIUS); setPadding(px(Tok.PAD), px(2), px(Tok.PAD), px(2)) }
+        val c = vertical().apply { background = round(cardFill, Tok.RADIUS); setPadding(px(Tok.PAD), px(2), px(Tok.PAD), px(2)) }
         col.addView(c, lp().apply { topMargin = px(top) })
         return c
     }

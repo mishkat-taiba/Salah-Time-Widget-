@@ -355,7 +355,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     /**
      * A Hijri month as a grid: week-day letters, then each day with its Hijri number large and the
-     * Gregorian date small under it. Today has a ring, marked days are gold, the white days underlined.
+     * Gregorian date small under it. Today has a ring, marked days are gold, the White Days dotted.
      */
     /** One day in the month grid: its big number, the other calendar's small number, and its marks. */
     data class DayCell(val big: Int, val small: Int, val occasion: Boolean, val whiteDay: Boolean, val today: Boolean)

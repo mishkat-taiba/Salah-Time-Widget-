@@ -51,7 +51,7 @@ object IslamicDates {
         9 -> listOf("1 · Eid al-Fitr")
         11 -> listOf("1–10 · First ten days", "9 · Day of Arafah", "10 · Eid al-Adha")
         else -> emptyList()
-    } + "13–15 · White days (underlined)"
+    } + "13–15 · White days (dotted)"
 }
 
 /** A month's timetable as an A4 PDF page. */
