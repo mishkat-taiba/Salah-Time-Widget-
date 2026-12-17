@@ -196,6 +196,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             }
             v.setTextViewText(R.id.wx_place, prefs.place)
             v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
+            // Line up the tops of the clock digits and the temperature digits. A font leaves about 0.22 of its
+            // size as space above the digits, so the bigger clock starts its digits lower by the difference.
+            val sd = context.resources.displayMetrics.density * context.resources.configuration.fontScale
+            v.setViewPadding(R.id.wx_box, 0, (0.217f * (clockSp - 28f * scale) * sd).roundToInt().coerceAtLeast(0), 0, 0)
             for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
             // The row of times
