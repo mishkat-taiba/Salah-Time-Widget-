@@ -125,10 +125,10 @@ object Motifs {
         val green = 0xFF6FB08A.toInt()
         val leaf = argb(Tone.mix(ground, green, 0.30f), fa); val leaf2 = argb(Tone.mix(ground, green, 0.18f), fa)
         if (small) {
-            frond(c, w * 1.04f, -h * 0.06f, 178f, w * 0.8f, -0.9f, leaf, u)
-            frond(c, w * 1.06f, -h * 0.02f, 150f, w * 0.55f, -0.6f, leaf2, u)
+            frond(c, w * 1.04f, -h * 0.06f, 178f, w * 0.92f, -0.9f, leaf, u)
+            frond(c, w * 1.06f, -h * 0.02f, 150f, w * 0.63f, -0.6f, leaf2, u)
         } else {
-            val l = min(h, 200 * u) * 0.95f
+            val l = min(h, 200 * u) * 1.1f
             frond(c, w + 8 * u, -10 * u, 182f, l, -1.0f, leaf, u)
             frond(c, w + 6 * u, -6 * u, 150f, l * 0.7f, -0.7f, leaf2, u)
             frond(c, w + 12 * u, -14 * u, 205f, l * 0.75f, -1.1f, leaf2, u)
