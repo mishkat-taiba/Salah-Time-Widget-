@@ -321,7 +321,7 @@ open class SettingsActivity : Activity() {
     }
 
     private var previewKind = Kind.FULL
-    private val PREVIEW_SCALE = 0.6f
+    private val PREVIEW_SCALE = 0.54f
     private var previewFrame: android.widget.FrameLayout? = null
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val previewRun = Runnable { drawPreview() }
