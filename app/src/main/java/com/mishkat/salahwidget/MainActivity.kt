@@ -147,6 +147,8 @@ class MainActivity : Activity(), SensorEventListener {
             val on = tab == key
             val t = ui.text(label, Tok.LABEL, if (on) ui.p.text else ui.p.muted, medium = on).apply {
                 gravity = Gravity.CENTER
+                ellipsize = null
+                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 if (on) background = ui.round(ui.p.plate, 18f)
                 setOnClickListener { tab = key; sub = null; if (key == "prayers") day = PrayerCalc.today(System.currentTimeMillis()); render() }
             }
@@ -169,23 +171,20 @@ class MainActivity : Activity(), SensorEventListener {
         val now = System.currentTimeMillis()
         val todayEd = PrayerCalc.today(now)
         val date = LocalDate.ofEpochDay(day)
-        val title = when (day) { todayEd -> "Today"; todayEd + 1 -> "Tomorrow"; todayEd - 1 -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", en)) }
-        ui.header(col, title, null,
-            ui.roundButton("\u2039", "Previous day") { day--; render() },
-            ui.roundButton("\u203A", "Next day") { day++; render() },
-            gear())
+        val label = when (day) { todayEd -> "Today"; todayEd + 1 -> "Tomorrow"; todayEd - 1 -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", en)) }
+        ui.header(col, "Prayer times", null, gear())
+        ui.pager(col, label, "Previous day", "Next day", { day--; render() }, { day++; render() }, { day = todayEd; render() })
         ui.subtitle(col, date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", en)) + " · " + hijriText(day) + " · " + prefs.place)
 
         val pts = PrayerCalc.allOfDay(day, prefs)
         val current = if (day == todayEd) pts.lastOrNull { it.at <= now } else null
+        val w = ui.colDp(listOf("Adhan", "Iqama", "12:33", "12:33 "), Tok.BODY)
         val card = ui.card(col)
-        ui.tableRow(card, listOf("", "Adhan", "Iqama"), 0, Tok.BODY, header = true).also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1.4f } }
+        ui.tableRow(card, listOf("", "Adhan", "Iqama"), 0, Tok.BODY, header = true, col = w)
         for (p in pts) {
             val iq = if (p.salah) Fmt.time(this, p.at + prefs.iqama(p.key) * 60_000L) else ""
-            ui.tableRow(card, listOf(p.name, Fmt.time(this, p.at), iq), 0, Tok.BODY, plate = p == current, dim = !p.salah, dimFrom = 2)
-                .also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1.4f } }
+            ui.tableRow(card, listOf(p.name, Fmt.time(this, p.at), iq), 0, Tok.BODY, plate = p == current, dim = !p.salah, dimFrom = 2, col = w)
         }
-        if (day != todayEd) ui.accentLink(col, "Back to today") { day = todayEd; render() }
         ui.accentLink(col, "Prepare for the next prayer") { sub = "prepare"; render() }
         ui.accentLink(col, "Whole month") { month = YearMonth.from(date); sub = "month"; render() }
     }
@@ -194,17 +193,26 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun monthView(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, month.format(DateTimeFormatter.ofPattern("MMMM yyyy", en)), { sub = null; render() },
-            ui.roundButton("\u2039", "Previous month") { month = month.minusMonths(1); render() },
-            ui.roundButton("\u203A", "Next month") { month = month.plusMonths(1); render() },
-            gear())
+        ui.header(col, "Month", { sub = null; render() }, gear())
+        ui.pager(col, month.format(DateTimeFormatter.ofPattern("MMMM yyyy", en)), "Previous month", "Next month",
+            { month = month.minusMonths(1); render() }, { month = month.plusMonths(1); render() }, { month = YearMonth.now(Zones.current); render() })
         val wide = resources.configuration.screenWidthDp >= 600
         val keys = if (wide) listOfNotNull("fajr", "sunrise", "duha", "dhuhr", "asr", "maghrib", if (prefs.ishaFixed) "maghribend" else null, "isha", "midnight", "lastthird")
                    else listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
         val names = mapOf("fajr" to "Fajr", "sunrise" to "Sunrise", "duha" to "Duha", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib",
             "maghribend" to "Shafaq", "isha" to "Isha", "midnight" to "Midnight", "lastthird" to "Last \u2153")
-        val card = ui.card(col)
-        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, 50, Tok.LABEL, header = true)
+        // Columns keep their full width; if they do not all fit, the table scrolls sideways
+        val w = ui.colDp(listOf("12:33 ") + keys.map { names.getValue(it) }, Tok.LABEL)
+        val first = ui.colDp(listOf("30 Wed"), Tok.LABEL)
+        val needPx = ui.px(first + w * keys.size + 20 + 2 * Tok.PAD)
+        val roomPx = resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE)
+        val holder = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(2), ui.px(Tok.PAD), ui.px(2)) }
+        val card = ui.vertical()
+        if (needPx > roomPx) {
+            holder.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(card, ViewGroup.LayoutParams(needPx - ui.px(2 * Tok.PAD), ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        } else holder.addView(card, ui.lp())
+        col.addView(holder, ui.lp())
+        ui.tableRow(card, listOf("") + keys.map { names.getValue(it) }, first, Tok.LABEL, header = true, col = if (needPx > roomPx) w else 0)
         val todayEd = PrayerCalc.today(System.currentTimeMillis())
         for (d in 1..month.lengthOfMonth()) {
             val ed = month.atDay(d).toEpochDay()
@@ -212,7 +220,7 @@ class MainActivity : Activity(), SensorEventListener {
             if (d == 1 || h.first == 1) ui.tableLabel(card, (if (h.first == 1) "1 " else "") + "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
             val all = PrayerCalc.allOfDay(ed, prefs).associateBy { it.key }
             val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en))
-            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, 50, Tok.LABEL, plate = ed == todayEd)
+            ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, col = if (needPx > roomPx) w else 0)
         }
         ui.accentLink(col, "Save as PDF") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
@@ -336,11 +344,9 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun calendar(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, "Calendar", null,
-            ui.roundButton("\u2039", "Previous month") { calOffset--; render() },
-            ui.pill("Today") { calOffset = 0; render() },
-            ui.roundButton("\u203A", "Next month") { calOffset++; render() },
-            gear())
+        ui.header(col, "Calendar", null, gear())
+        ui.pager(col, if (calOffset == 0) "This month" else "Back to this month", "Previous month", "Next month",
+            { calOffset--; render() }, { calOffset++; render() }, { calOffset = 0; render() })
         val wide = resources.configuration.screenWidthDp >= 600
         val count = if (wide) 4 else 2
         val todayEd = PrayerCalc.today(System.currentTimeMillis())
@@ -447,7 +453,8 @@ class MainActivity : Activity(), SensorEventListener {
         hero.addView(ui.text(num(cur.optDouble("temperature_2m")) + "\u00B0", Tok.HERO))
         val side = ui.vertical().apply { setPadding(ui.px(14), 0, 0, ui.px(8)) }
         side.addView(ui.text(Weather.word(cur.optInt("weather_code")), Tok.BODY), ui.lp())
-        side.addView(ui.text("H ${num(dArr("temperature_2m_max", 0))}\u00B0  L ${num(dArr("temperature_2m_min", 0))}\u00B0 · Feels ${num(cur.optDouble("apparent_temperature"))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
+        side.addView(ui.text("H ${num(dArr("temperature_2m_max", 0))}\u00B0 · L ${num(dArr("temperature_2m_min", 0))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
+        side.addView(ui.text("Feels like ${num(cur.optDouble("apparent_temperature"))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(2), 0, 0) }, ui.lp())
         hero.addView(side)
         col.addView(hero, ui.lp())
 
@@ -459,10 +466,13 @@ class MainActivity : Activity(), SensorEventListener {
             "Sunrise" to clock(daily.optJSONArray("sunrise")?.optString(0)),
             "Sunset" to clock(daily.optJSONArray("sunset")?.optString(0)),
             "Rain" to num(dArr("precipitation_probability_max", 0)) + "%")
-        for (r in 0 until 2) {
+        // As many tiles to a row as fit whole: 2, 3 or 6
+        val tileNeed = ui.px(2 * Tok.PAD + Tok.GAP / 2) + tiles.maxOf { maxOf(ui.measure(it.first, Tok.CAPTION), ui.measure(it.second, Tok.BODY)) }
+        val per = listOf(6, 3, 2).first { it == 2 || tileNeed * it <= resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) }
+        for (r in 0 until tiles.size / per) {
             val line = ui.horizontal().apply { setPadding(0, ui.px(if (r == 0) 6 else Tok.GAP / 2), 0, 0) }
-            for (c in 0 until 3) {
-                val (label, value) = tiles[r * 3 + c]
+            for (c in 0 until per) {
+                val (label, value) = tiles[r * per + c]
                 val t = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(12)) }
                 t.addView(ui.text(label, Tok.CAPTION, ui.p.muted), ui.lp())
                 t.addView(ui.text(value, Tok.BODY).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
@@ -512,7 +522,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun compare(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, "Compare forecasts", { sub = null; render() }, gear())
+        ui.header(col, "Compare", { sub = null; render() }, gear())
         ui.subtitle(col, "Each model's own high and low, as published")
         val unit = if (prefs.celsius) "celsius" else "fahrenheit"
         val models = listOf("ecmwf_ifs025" to "ECMWF", "gfs_seamless" to "GFS", "icon_seamless" to "ICON")
@@ -523,7 +533,8 @@ class MainActivity : Activity(), SensorEventListener {
         if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast."); return }
         val daily = o.getJSONObject("daily")
         val card = ui.card(col)
-        ui.tableRow(card, listOf("") + models.map { it.second }, 58, Tok.BODY, header = true)
+        val cw = ui.colDp(listOf("44° / 44°", "ECMWF"), Tok.LABEL)
+        ui.tableRow(card, listOf("") + models.map { it.second }, 0, Tok.LABEL, header = true, col = cw)
         val dates = daily.getJSONArray("time")
         for (i in 0 until dates.length()) {
             val name = if (i == 0) "Today" else LocalDate.parse(dates.getString(i)).format(DateTimeFormatter.ofPattern("EEE", en))
@@ -532,7 +543,7 @@ class MainActivity : Activity(), SensorEventListener {
                 val l = daily.optJSONArray("temperature_2m_min_$k")?.optDouble(i) ?: Double.NaN
                 if (h.isNaN() || l.isNaN()) "\u2013" else "${h.roundToInt()}\u00B0 / ${l.roundToInt()}\u00B0"
             }
-            ui.tableRow(card, listOf(name) + cells, 58, Tok.BODY)
+            ui.tableRow(card, listOf(name) + cells, 0, Tok.LABEL, col = cw)
         }
         ui.caption(col, "Nothing is averaged in the app. Best match, the default source, is Open-Meteo's own blend.")
     }
@@ -608,7 +619,7 @@ class MainActivity : Activity(), SensorEventListener {
                 ui.primary(col, "Next") { setupStep = 2; render() }
             }
             2 -> {
-                ui.header(col, "How are times worked out?", { onBackPressed() })
+                ui.header(col, "Calculation", { onBackPressed() })
                 ui.subtitle(col, "Step 2 of 3. You can change each part later in Settings.")
                 val c = ui.card(col)
                 val uq = prefs.ishaAuth == Method.UMM_AL_QURA.name && !prefs.hanafiAsr

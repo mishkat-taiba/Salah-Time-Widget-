@@ -16,13 +16,13 @@ SET=(home location city prayer quick fajr isha finetune iqama notify silent widg
 
 shot() { # name
   adb exec-out screencap -p > "$OUT/$COND/$1.png"
-  adb shell input swipe 500 1500 500 500 300; sleep 1
+  adb shell input swipe 540 1800 540 500 400; sleep 1
   adb exec-out screencap -p > "$OUT/$COND/$1-2.png"
 }
 
-run() { # condition size density fontscale theme
+run() { # condition size(unused) density fontscale theme
   COND=$1; mkdir -p "$OUT/$COND"
-  adb shell wm size "$2"; adb shell wm density "$3"
+  adb shell wm density "$3"
   adb shell settings put system font_scale "$4"
   adb shell am force-stop $PKG; sleep 1
   for s in 1 2 3; do
@@ -38,7 +38,7 @@ run() { # condition size density fontscale theme
     else
       adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme "$5" --ei qa_setup 0 --es tab "$tab" >/dev/null
     fi
-    sleep 6
+    sleep 9
     shot "app-$name"
   done
   for p in "${SET[@]}"; do
@@ -49,11 +49,12 @@ run() { # condition size density fontscale theme
   done
 }
 
-run phone 1080x2400 420 1.0 0
-run small 720x1280 320 1.0 0
-run bigfont 1080x2400 420 1.3 0
-run wide 1800x2160 320 1.0 0
-run paper 1080x2400 420 1.0 3
-run green 1080x2400 420 1.0 1
+# The device is 1080 px wide: density sets the width in dp (440: 393 dp, 480: 360 dp, 270: 640 dp unfolded)
+run phone - 440 1.0 0
+run small - 480 1.0 0
+run bigfont - 440 1.3 0
+run wide - 270 1.0 0
+run paper - 440 1.0 3
+run green - 440 1.0 1
 adb shell wm size reset; adb shell wm density reset
 cd "$OUT" && zip -qr ../screens.zip .

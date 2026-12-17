@@ -82,7 +82,7 @@ class SettingsActivity : Activity() {
         val c = ui.card(col)
         ui.navRow(c, "Location", prefs.place) { open("location") }
         ui.navRow(c, "Prayer times", prefs.fajrAuth.label.substringBefore(" (")) { open("prayer") }
-        ui.navRow(c, "Iqama", SALAH_KEYS.joinToString(" · ") { prefs.iqama(it).toString() } + " min") { open("iqama") }
+        ui.navRow(c, "Iqama", caption = SALAH_KEYS.joinToString(" · ") { prefs.iqama(it).toString() } + " min after adhan") { open("iqama") }
         ui.navRow(c, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
         ui.navRow(c, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
         val c2 = ui.card(col, Tok.GAP)
@@ -334,7 +334,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun backup(col: LinearLayout) {
-        ui.header(col, "Backup and timetable", backAction())
+        ui.header(col, "Backup", backAction())
         val c = ui.card(col)
         ui.navRow(c, "Save settings to a file", caption = "Every setting, to restore later or share with a friend") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")

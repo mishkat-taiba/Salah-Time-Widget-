@@ -112,13 +112,31 @@ class Ui(val a: Activity) {
     fun header(col: LinearLayout, title: String, back: (() -> Unit)?, vararg actions: View) {
         val row = horizontal().apply { minimumHeight = px(56) }
         if (back != null) row.addView(roundButton("\u2039", "Back", back).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0; (layoutParams as LinearLayout.LayoutParams).marginEnd = px(10) })
-        row.addView(text(title, Tok.TITLE, medium = true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(title, Tok.TITLE, medium = true, lines = 2), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.forEach { row.addView(it) }
         col.addView(row, lp())
     }
 
+    /** Width a line of text needs, in px, at the person's text size. */
+    fun measure(s: String, sp: Float): Float = android.graphics.Paint().apply {
+        textSize = sp * a.resources.displayMetrics.density * a.resources.configuration.fontScale
+    }.measureText(s)
+
+    /** Room for content inside a card row. */
+    val rowRoom: Int get() = a.resources.displayMetrics.widthPixels - px(2 * (Tok.EDGE + Tok.PAD))
+
+    /** ‹ label ›: moves through days or months. Tapping the label goes back to now. */
+    fun pager(col: LinearLayout, label: String, prevDesc: String, nextDesc: String, onPrev: () -> Unit, onNext: () -> Unit, onLabel: () -> Unit) {
+        val row = horizontal().apply { minimumHeight = px(Tok.ROW) }
+        row.addView(roundButton("\u2039", prevDesc, onPrev).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0 })
+        row.addView(text(label, Tok.BODY, p.text, medium = true, lines = 2).apply { gravity = Gravity.CENTER; setOnClickListener { onLabel() } },
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(roundButton("\u203A", nextDesc, onNext))
+        col.addView(row, lp().apply { bottomMargin = px(4) })
+    }
+
     fun subtitle(col: LinearLayout, s: CharSequence) {
-        col.addView(text(s, Tok.LABEL, p.muted, lines = 2).apply { setPadding(0, px(2), 0, px(10)) }, lp())
+        col.addView(text(s, Tok.LABEL, p.muted, lines = 4).apply { setPadding(0, px(2), 0, px(10)) }, lp())
     }
 
     fun section(col: LinearLayout, title: String) {
@@ -133,7 +151,7 @@ class Ui(val a: Activity) {
     }
 
     fun caption(col: LinearLayout, s: CharSequence) {
-        col.addView(text(s, Tok.CAPTION, p.muted, lines = 4).apply { setPadding(px(4), px(8), px(4), 0); setLineSpacing(0f, 1.2f) }, lp())
+        col.addView(text(s, Tok.CAPTION, p.muted, lines = 12).apply { setPadding(px(4), px(8), px(4), 0); setLineSpacing(0f, 1.2f) }, lp())
     }
 
     private fun addRow(card: LinearLayout, row: View) {
@@ -145,16 +163,34 @@ class Ui(val a: Activity) {
     private fun rowShell(label: String, caption: String?): Pair<LinearLayout, LinearLayout> {
         val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
         val left = vertical()
-        left.addView(text(label, Tok.BODY, p.text, lines = 2), lp())
-        if (caption != null) left.addView(text(caption, Tok.CAPTION, p.muted, lines = 3).apply { setPadding(0, px(3), 0, 0) }, lp())
+        left.addView(text(label, Tok.BODY, p.text, lines = 3), lp())
+        if (caption != null) left.addView(text(caption, Tok.CAPTION, p.muted, lines = 8).apply { setPadding(0, px(3), 0, 0) }, lp())
         row.addView(left, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(12) })
         return row to left
     }
 
+    /**
+     * A control too wide to sit beside its label goes under it, at the right. The label then keeps the
+     * full width, so it never breaks inside a word.
+     */
+    private fun place(row: LinearLayout, left: LinearLayout, label: String, control: View, controlPx: Float) {
+        if (measure(label, Tok.BODY) + controlPx + px(16) <= rowRoom) { row.addView(control); return }
+        row.removeView(left)
+        val stack = vertical()
+        stack.addView(left, lp())
+        val holder = horizontal().apply { gravity = Gravity.END }
+        holder.addView(control)
+        stack.addView(holder, lp().apply { topMargin = px(8) })
+        row.addView(stack, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
     /** Opens something: a value and a chevron on the right. */
     fun navRow(card: LinearLayout, label: String, value: String = "", caption: String? = null, onClick: () -> Unit): View {
-        val (row, _) = rowShell(label, caption)
-        if (value.isNotEmpty()) row.addView(text(value, Tok.BODY, p.muted).apply { maxWidth = px(200) })
+        val (row, left) = rowShell(label, caption)
+        if (value.isNotEmpty()) {
+            if (measure(label, Tok.BODY) + measure(value, Tok.BODY) + px(40) <= rowRoom) row.addView(text(value, Tok.BODY, p.muted))
+            else left.addView(text(value, Tok.BODY, p.muted, lines = 3).apply { setPadding(0, px(3), 0, 0) }, 1, lp())
+        }
         row.addView(text("\u203A", 20f, p.muted).apply { setPadding(px(10), 0, 0, px(2)) })
         row.setOnClickListener { onClick() }
         addRow(card, row); return row
@@ -178,7 +214,7 @@ class Ui(val a: Activity) {
 
     /** Two or three choices: a segmented control, always 34 tall. */
     fun segRow(card: LinearLayout, label: String, options: List<String>, selected: Int, caption: String? = null, onPick: (Int) -> Unit): View {
-        val (row, _) = rowShell(label, caption)
+        val (row, left) = rowShell(label, caption)
         val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
         val views = options.mapIndexed { i, o ->
             text(o, Tok.LABEL, p.muted).apply {
@@ -188,7 +224,7 @@ class Ui(val a: Activity) {
         }
         views.forEach { seg.addView(it, lp(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP - 6))) }
         paintSeg(seg, selected)
-        row.addView(seg)
+        place(row, left, label, seg, options.sumOf { (measure(it, Tok.LABEL) + px(24)).toDouble() }.toFloat() + px(6))
         addRow(card, row); return row
     }
 
@@ -203,9 +239,9 @@ class Ui(val a: Activity) {
     /** Numbers: − value +, buttons always 34. */
     fun stepRow(card: LinearLayout, label: String, start: Int, min: Int, max: Int, unit: String, caption: String? = null,
                 step: Int = 1, signed: Boolean = false, zero: String? = null, onSet: (Int) -> Unit): View {
-        val (row, _) = rowShell(label, caption)
+        val (row, left) = rowShell(label, caption)
         var v = start
-        val shown = text("", Tok.BODY, p.text).apply { gravity = Gravity.CENTER; minWidth = px(66) }
+        val shown = text("", Tok.BODY, p.text).apply { gravity = Gravity.CENTER; minWidth = maxOf(px(66), measure("-30 min", Tok.BODY).toInt() + px(8)) }
         fun show() { shown.text = if (v == 0 && zero != null) zero else (if (signed && v > 0) "+" else "") + v + unit }
         fun btn(s: String, delta: Int) = TextView(a).apply {
             text = s; textSize = 17f; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
@@ -213,9 +249,11 @@ class Ui(val a: Activity) {
             setOnClickListener { v = (v + delta).coerceIn(min, max); onSet(v); show() }
         }
         show()
-        row.addView(btn("\u2212", -step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
-        row.addView(shown)
-        row.addView(btn("+", step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
+        val ctl = horizontal()
+        ctl.addView(btn("\u2212", -step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
+        ctl.addView(shown)
+        ctl.addView(btn("+", step), LinearLayout.LayoutParams(px(Tok.STEP), px(Tok.STEP)))
+        place(row, left, label, ctl, px(2 * Tok.STEP).toFloat() + maxOf(px(66).toFloat(), measure("-30 min", Tok.BODY)))
         addRow(card, row); return row
     }
 
@@ -285,7 +323,7 @@ class Ui(val a: Activity) {
      * [size] is BODY for Today and LABEL for the month. Never wraps.
      */
     fun tableRow(card: LinearLayout, cells: List<String>, first: Int, size: Float, plate: Boolean = false,
-                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false): LinearLayout {
+                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false, col: Int = 0): LinearLayout {
         val row = horizontal().apply { minimumHeight = px(if (header) 32 else Tok.LIST_ROW); setPadding(px(10), 0, px(10), 0) }
         if (plate) row.background = round(p.plate, Tok.PLATE)
         cells.forEachIndexed { i, v ->
@@ -294,12 +332,20 @@ class Ui(val a: Activity) {
                 fontFeatureSettings = "tnum"
                 gravity = if (i == 0) Gravity.START else Gravity.END
             }
-            if (i == 0) row.addView(t, lp(px(first), ViewGroup.LayoutParams.WRAP_CONTENT))
-            else row.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            when {
+                i == 0 && first == 0 -> row.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                i == 0 -> row.addView(t, lp(px(first), ViewGroup.LayoutParams.WRAP_CONTENT))
+                col > 0 -> row.addView(t, lp(px(col), ViewGroup.LayoutParams.WRAP_CONTENT))
+                else -> row.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
         }
         card.addView(row, lp())
         return row
     }
+
+    /** Width in dp a table column needs for its widest entry. */
+    fun colDp(samples: List<String>, size: Float): Int =
+        (samples.maxOf { measure(it, size) } / a.resources.displayMetrics.density).toInt() + 14
 
     /** A divider label inside a table (Hijri month changes). */
     fun tableLabel(card: LinearLayout, s: String) {
