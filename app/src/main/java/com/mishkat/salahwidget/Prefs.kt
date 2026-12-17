@@ -59,7 +59,7 @@ const val RED_TWILIGHT_ANGLE = 15.0
 const val WHITE_TWILIGHT_ANGLE = 18.0
 
 val THEME_NAMES = listOf("Night navy", "Classic", "Madinah green", "Desert night", "Paper")
-val MODEL_NAMES = listOf("Best match", "ECMWF", "GFS", "ICON")
+val MODEL_NAMES = listOf("Open-Meteo Auto", "ECMWF (European)", "GFS (US)", "ICON (German)")
 val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
 /** The extra (non-salah) times, in the order they appear in the day. */
@@ -295,9 +295,11 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         set(v) = p.edit().putInt(wk("timeline"), v).apply()
     /** Clock: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 M, 1 L, 2 XL under "clock". */
     var clockSize: Int
-        // S, M, L with M as the default; a choice made before keeps (XL becomes L)
-        get() = (if (p.contains(rk("clock3"))) p.getInt(rk("clock3"), 1) else if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else 1).coerceIn(0, 2)
-        set(v) = p.edit().putInt(wk("clock3"), v.coerceIn(0, 2)).apply()
+        // S, M, L with M as the default. Sizes moved down a step: an earlier choice keeps its look (old M is now L).
+        get() = (if (p.contains(rk("clock4"))) p.getInt(rk("clock4"), 1)
+            else if (p.contains(rk("clock3"))) p.getInt(rk("clock3"), 1) + 1
+            else 1).coerceIn(0, 2)
+        set(v) = p.edit().putInt(wk("clock4"), v.coerceIn(0, 2)).apply()
     /** Text: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 S, 1 M, 2 L under "text". */
     var textSize: Int
         // Small, Medium (default), Large
@@ -353,7 +355,7 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getString("wx_json", "")!!
         set(v) = p.edit().putString("wx_json", v).apply()
 
-    fun clockSp(): Float = when (clockSize) { 0 -> 64f; 2 -> 88f; else -> 76f }
+    fun clockSp(): Float = when (clockSize) { 0 -> 54f; 2 -> 76f; else -> 64f }
     fun textScale(): Float = when (textSize) { 0 -> 0.78f; 2 -> 1f; else -> 0.88f }
 
     /** The widget's look: Clear, Glass, Solid (set values) or Custom (the four sliders). */

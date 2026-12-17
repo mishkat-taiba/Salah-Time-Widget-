@@ -3,7 +3,7 @@
     <string name="app_name">Mawqut</string>
     <string name="widget_name">Prayer times</string>
     <string name="widget_name_two">Prayer times compact</string>
-    <string name="widget_name_one">Next prayer bar</string>
+    <string name="widget_name_one">Prayer times slim</string>
     <string name="widget_name_ring">Next prayer</string>
     <string name="widget_name_hijri">Hijri date</string>
     <string name="widget_name_month">Hijri month</string>

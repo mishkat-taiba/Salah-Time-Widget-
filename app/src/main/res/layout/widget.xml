@@ -46,12 +46,12 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-    <!-- Left: the clock with the date under it. Right: the weather in four short lines, its temperature
-         level with the clock's digits (set in code); it is shorter than the clock and date, so ends above the date. -->
+    <!-- Left: the clock with the date under it. Right: the weather, as tall as the left side: the temperature
+         level with the clock's digits (set in code), the place on the date's line, the two lines between spread evenly. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="top"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <LinearLayout
@@ -114,7 +114,7 @@
         <LinearLayout
             android:id="@+id/wx_box"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_marginStart="20dp"
             android:gravity="end"
             android:orientation="vertical">
@@ -144,20 +144,35 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="2dp" />
+
             <TextView
                 android:id="@+id/wx_cond"
-                style="@style/WxLine"
-                android:layout_marginTop="4dp" />
+                style="@style/WxLine" />
+
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="2dp" />
 
             <TextView
                 android:id="@+id/wx_hl"
-                style="@style/WxLine"
-                android:layout_marginTop="2dp" />
+                style="@style/WxLine" />
+
+            <FrameLayout
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="2dp" />
 
             <TextView
                 android:id="@+id/wx_place"
-                style="@style/WxLine"
-                android:layout_marginTop="2dp" />
+                style="@style/WxLine" />
         </LinearLayout>
     </LinearLayout>
 

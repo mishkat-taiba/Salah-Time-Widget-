@@ -9,6 +9,8 @@
         <item name="android:shadowRadius">4</item>
         <item name="android:textColor">#DDFFFFFF</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
     </style>
 
     <style name="Cell">

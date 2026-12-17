@@ -155,9 +155,12 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         for (m in marks) {
             val a = angle(m.at)
             val past = m.at <= now || !live
-            val label = m.name + " " + Fmt.time(ctx, m.at)
+            // On the horizon (Maghrib) the label takes two lines, name over time, to stay clear of the ring
+            val horizon = abs(sin(Math.toRadians(a))) < 0.2
+            val label = if (horizon) m.name else m.name + " " + Fmt.time(ctx, m.at)
+            val time2 = Fmt.time(ctx, m.at)
             txt.color = if (past) p.text else p.muted
-            val tw = txt.measureText(label)
+            val tw = if (horizon) maxOf(txt.measureText(label), txt.measureText(time2)) else txt.measureText(label)
             val cosA = cos(Math.toRadians(a)); val sinA = sin(Math.toRadians(a))
             val (x, y) = pt(a)
             val (ax, ay) = pt(a, r + 20 * d)
@@ -165,8 +168,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             var lx: Float; var ly: Float
             when {
                 // On the horizon (Maghrib): outside the ring, just above the line, clear of the sun's halo
-                abs(sinA) < 0.2 && cosA > 0 -> { lx = x + 20 * d; ly = y - 8 * d }
-                abs(sinA) < 0.2 && cosA < 0 -> { lx = x - 20 * d - tw; ly = y - 8 * d }
+                abs(sinA) < 0.2 && cosA > 0 -> { lx = x + 16 * d; ly = y - 8 * d - txt.textSize * 1.2f }
+                abs(sinA) < 0.2 && cosA < 0 -> { lx = x - 16 * d - tw; ly = y - 8 * d - txt.textSize * 1.2f }
                 cosA > 0.3 -> { lx = ax; ly = ay + half }
                 cosA < -0.3 -> { lx = ax - tw; ly = ay + half }
                 else -> { lx = ax - tw / 2; ly = if (sinA > 0) ay + half - 2 * d else ay + half + 6 * d }
@@ -177,6 +180,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
                 ly = if (sinA >= 0) sy - 22 * d else sy + 30 * d
             lx = lx.coerceIn(2 * d, w - tw - 2 * d)
             c.drawText(label, lx, ly, txt)
+            if (horizon) c.drawText(time2, lx, ly + txt.textSize * 1.2f, txt)
         }
 
         // next prayer and countdown in the lower half

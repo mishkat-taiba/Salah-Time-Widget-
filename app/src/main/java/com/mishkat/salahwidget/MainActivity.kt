@@ -171,6 +171,34 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun gear() = ui.gear { startActivity(Intent(this, SettingsActivity::class.java)) }
 
+    /** Swipe sideways: next or previous day on Today, month on Calendar and on the month's timetable. */
+    private val swipe by lazy {
+        android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                if (e1 == null || setupStep > 0) return false
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (abs(dx) < ui.px(80) || abs(dx) < 2 * abs(dy) || abs(vx) < ui.px(300)) return false
+                val step = if (dx < 0) 1 else -1
+                when {
+                    tab == "prayers" && sub == null -> { day += step; render() }
+                    tab == "prayers" && sub == "month" -> { month = month.plusMonths(step.toLong()); render() }
+                    tab == "calendar" && sub == null -> { calOffset += step; render() }
+                    else -> return false
+                }
+                return true
+            }
+        })
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (swipe.onTouchEvent(ev)) {
+            // the swipe was used: let the views under the finger know the touch is over
+            super.dispatchTouchEvent(android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL })
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun hijriText(ed: Long): String {
         val h = PrayerCalc.hijri(ed, prefs)
         return "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}"
@@ -184,23 +212,10 @@ class MainActivity : Activity(), SensorEventListener {
         val todayEd = PrayerCalc.today(now)
         val date = LocalDate.ofEpochDay(day)
 
-        // Header: the mark and the name, then settings
-        val head = ui.horizontal().apply { minimumHeight = ui.px(56) }
-        head.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LinearLayout.LayoutParams(ui.px(64), ui.px(64)).apply { marginStart = -ui.px(14); marginEnd = -ui.px(4) })
-        head.addView(ui.text("Mawqut", 24f, medium = true).apply { letterSpacing = -0.01f }, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(gear())
-        col.addView(head, ui.lp())
-
-        // Date: English on the left, the Hijri date in Arabic on the right. Today's Hijri date turns at Maghrib.
-        val h = if (day == PrayerCalc.today(System.currentTimeMillis())) PrayerCalc.hijriNow(System.currentTimeMillis(), prefs) else PrayerCalc.hijri(day, prefs)
-        val dateRow = ui.horizontal().apply { gravity = Gravity.BOTTOM; setPadding(0, ui.px(2), 0, ui.px(6)) }
-        val left = ui.vertical()
-        left.addView(ui.text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place, Tok.LABEL, ui.p.muted, lines = 2), ui.lp())
-        left.addView(ui.text("${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Tok.BODY).apply { setPadding(0, ui.px(2), 0, 0) }, ui.lp())
-        dateRow.addView(left, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        dateRow.addView(ui.text(Arabic.hijri(h), 22f, ui.p.accent).apply { textDirection = View.TEXT_DIRECTION_RTL; setPadding(ui.px(8), 0, 0, 0) })
-        col.addView(dateRow, ui.lp())
+        // Header shared by every tab: the mark and the name, settings, then the date in two lines
+        val h = if (day == todayEd) PrayerCalc.hijriNow(now, prefs) else PrayerCalc.hijri(day, prefs)
+        ui.tabHeader(col, "Mawqut", true, date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place,
+            "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Arabic.hijri(h), gear())
 
         val label = when (day) { todayEd -> "Today"; todayEd + 1 -> "Tomorrow"; todayEd - 1 -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", en)) }
         ui.pager(col, label, "Previous day", "Next day", { day--; render() }, { day++; render() }, { day = todayEd; render() })
@@ -387,7 +402,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun calendar(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, "Calendar", null, gear())
+        run {
+            val now = System.currentTimeMillis()
+            val h = PrayerCalc.hijriNow(now, prefs)
+            ui.tabHeader(col, "Calendar", false, LocalDate.ofEpochDay(PrayerCalc.today(now)).format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place,
+                "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Arabic.hijri(h), gear())
+        }
         ui.pager(col, if (calOffset == 0) "This month" else "Back to this month", "Previous month", "Next month",
             { calOffset--; render() }, { calOffset++; render() }, { calOffset = 0; render() })
         val wide = resources.configuration.screenWidthDp >= 600
@@ -565,8 +585,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun weather(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, "Weather", null, ui.roundButton("\u21BB", "Refresh") { cache.remove(wxKey("main")); render() }, gear())
-        ui.subtitle(col, prefs.place + " · " + MODEL_NAMES[prefs.forecastModel])
+        ui.tabHeader(col, "Weather", false, prefs.place + " · " + MODEL_NAMES[prefs.forecastModel], "Pull down to refresh", null, gear())
+        ui.pullToRefresh(col) { cache.remove(wxKey("main")); render() }
         val unit = if (prefs.celsius) "celsius" else "fahrenheit"
         val wind = if (prefs.celsius) "kmh" else "mph"
         val url = String.format(Locale.US,
@@ -574,7 +594,7 @@ class MainActivity : Activity(), SensorEventListener {
             "&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant" +
             "&timezone=auto&forecast_days=7&temperature_unit=%s&wind_speed_unit=%s%s", prefs.lat, prefs.lng, unit, wind, Weather.modelParam(prefs))
         val o = fetched(wxKey("main"), url) ?: run { ui.caption(col, "Loading\u2026"); return }
-        if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast. Check the connection and tap refresh."); return }
+        if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast. Check the connection and pull down to refresh."); return }
 
         val cur = o.getJSONObject("current")
         val daily = o.getJSONObject("daily")
@@ -591,20 +611,9 @@ class MainActivity : Activity(), SensorEventListener {
         hero.addView(side)
         col.addView(hero, ui.lp())
 
-        // Daylight: the sun's path today, with Dhuhr and Asr on it (worked out in the app, like the prayer times)
         val td = PrayerCalc.today(System.currentTimeMillis())
         val t = PrayerCalc.dayTimes(td, prefs)
-        val light = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(12), ui.px(Tok.PAD), ui.px(8)) }
-        val lh = ui.horizontal()
-        lh.addView(ui.text("Daylight", Tok.LABEL, medium = true), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val dayMin = (t[5].at - t[1].at) / 60_000
-        val leftMin = ((t[5].at - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
-        lh.addView(ui.text("${dayMin / 60} h ${dayMin % 60} m" + (if (leftMin > 0) " · ${leftMin / 60} h ${leftMin % 60} m left" else ""), Tok.LABEL, ui.p.muted))
-        light.addView(lh, ui.lp())
-        light.addView(SunArc(this, ui.p, this, t[1].at, t[5].at, t[3].at, t[4].at).apply { contentDescription = "Sunrise ${Fmt.time(this@MainActivity, t[1].at)}, sunset ${Fmt.time(this@MainActivity, t[5].at)}" },
-            ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)))
-        col.addView(light, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
-
         fun clock(iso: String?): String = runCatching { java.time.LocalDateTime.parse(iso).atZone(zone).toInstant().toEpochMilli().let { Fmt.time(this, it) } }.getOrDefault("\u2013")
         val tiles = listOf(
             "Humidity" to num(cur.optDouble("relative_humidity_2m")) + "%",
@@ -612,13 +621,17 @@ class MainActivity : Activity(), SensorEventListener {
             "UV" to num(dArr("uv_index_max", 0)),
             "Rain chance" to num(dArr("precipitation_probability_max", 0)) + "%",
             "Rain today" to (dArr("precipitation_sum", 0).let { if (it.isNaN()) "\u2013" else "%.1f mm".format(it) }),
-            "Pressure" to num(cur.optDouble("surface_pressure")) + " hPa")
+            "Pressure" to num(cur.optDouble("surface_pressure")) + " hPa",
+            "Sunrise" to Fmt.time(this, t[1].at),
+            "Sunset" to Fmt.time(this, t[5].at),
+            "Daylight" to "${dayMin / 60}h ${dayMin % 60}m")
         // As many tiles to a row as fit whole: 2, 3 or 6
         val tileNeed = ui.px(2 * Tok.PAD + Tok.GAP / 2) + tiles.maxOf { maxOf(ui.measure(it.first, Tok.CAPTION), ui.measure(it.second, Tok.BODY)) }
-        val per = listOf(6, 3, 2).first { it == 2 || tileNeed * it <= resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) }
-        for (r in 0 until tiles.size / per) {
+        val per = listOf(3, 2).first { it == 2 || tileNeed * it <= resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) }
+        for (r in 0 until (tiles.size + per - 1) / per) {
             val line = ui.horizontal().apply { setPadding(0, ui.px(if (r == 0) 6 else Tok.GAP / 2), 0, 0) }
             for (c in 0 until per) {
+                if (r * per + c >= tiles.size) { line.addView(View(this), ui.lp(0, 1, 1f).apply { marginStart = ui.px(Tok.GAP / 2) }); continue }
                 val (label, value) = tiles[r * per + c]
                 val t = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(12)) }
                 t.addView(ui.text(label, Tok.CAPTION, ui.p.muted), ui.lp())
@@ -730,13 +743,17 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun qiblaPage(content: FrameLayout) {
         val col = ui.scrollPage(content)
-        ui.header(col, "Qibla", null, gear())
+        val bearing0 = run {
+            val la = Math.toRadians(prefs.lat); val ln = Math.toRadians(prefs.lng)
+            ((Math.toDegrees(atan2(sin(Math.toRadians(39.8262) - ln), cos(la) * tan(Math.toRadians(21.4225)) - sin(la) * cos(Math.toRadians(39.8262) - ln))) + 360) % 360).toFloat()
+        }
+        val dist0 = FloatArray(1).also { Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, it) }
+        ui.tabHeader(col, "Qibla", false, prefs.place, "${bearing0.roundToInt()}\u00B0 from north · ${"%,d".format((dist0[0] / 1000).roundToInt())} km to the Kaaba", null, gear())
         val lat = Math.toRadians(prefs.lat); val lng = Math.toRadians(prefs.lng)
         val kLat = Math.toRadians(21.4225); val kLng = Math.toRadians(39.8262)
         val bearing = ((Math.toDegrees(atan2(sin(kLng - lng), cos(lat) * tan(kLat) - sin(lat) * cos(kLng - lng))) + 360) % 360).toFloat()
         val dist = FloatArray(1)
         Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, dist)
-        ui.subtitle(col, "${prefs.place} · ${bearing.roundToInt()}\u00B0 from north · ${"%,d".format((dist[0] / 1000).roundToInt())} km to the Kaaba")
         val v = QiblaView(this, ui.p, bearing)
         qibla = v
         col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })

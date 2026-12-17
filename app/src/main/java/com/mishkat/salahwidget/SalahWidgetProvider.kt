@@ -351,7 +351,15 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val shadeNow = barShadeEff
             val stripBoxed = maxOf(prefs.stripShade, stripLook.stripMin) > 0
             val barBoxed = shadeNow > 0
-            rStrip.sidePadDp = if (stripBoxed) 12f else 0f
+            // A clear times row puts its text on the margin, and lets the soft plate behind the current prayer
+            // reach 7 dp past it (into the widget's own margin) so the plate is never cut on one side.
+            val bleed = if (stripBoxed || android.os.Build.VERSION.SDK_INT < 31) 0 else 7
+            rStrip.sidePadDp = if (stripBoxed) 12f else bleed.toFloat()
+            val stripW = widthPx + (2 * bleed * density).toInt()
+            if (android.os.Build.VERSION.SDK_INT >= 31) for (sid in intArrayOf(R.id.strip_img, R.id.strip_img_b)) {
+                v.setViewLayoutMargin(sid, RemoteViews.MARGIN_START, -bleed.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutMargin(sid, RemoteViews.MARGIN_END, -bleed.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            }
             rBar.sidePadDp = if (barBoxed) 12f else 0f
             val rowPad = if (barBoxed) (12 * density).toInt() else 0
             v.setViewPadding(R.id.head_row, rowPad, 0, rowPad, 0)
@@ -362,12 +370,12 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 2 * padPx + r.textViewHeight(BODY) + r.stagesHeightPx()
             else
                 2 * padPx + r.singleHeightPx() + r.textViewHeight(BODY)
-            val stripNatural = rStrip.stripNaturalHeight(widthPx, cells)
+            val stripNatural = rStrip.stripNaturalHeight(stripW, cells)
             val matched = stripBoxed && barBoxed && showStrip && showBar
             val shared = if (matched) maxOf(panelNatural, stripNatural) else 0
             // The times row sits above or below the bar, as chosen
             val stripId = if (stripAfterBar) R.id.strip_img_b else R.id.strip_img
-            if (showStrip) v.setImageViewBitmap(stripId, rStrip.strip(widthPx, cells, prefs.stripShade, shared))
+            if (showStrip) v.setImageViewBitmap(stripId, rStrip.strip(stripW, cells, prefs.stripShade, shared))
             val extra = if (matched) shared - panelNatural else 0
             v.setViewPadding(R.id.panel, 0, padPx + extra / 2, 0, padPx + extra - extra / 2)
 
@@ -436,7 +444,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 enum class Kind(val cls: Class<*>, val title: String) {
     FULL(SalahWidgetProvider::class.java, "Prayer times"),
     TWO(SalahWidgetTwo::class.java, "Prayer times compact"),
-    ONE(SalahWidgetOne::class.java, "Next prayer bar"),
+    ONE(SalahWidgetOne::class.java, "Prayer times slim"),
     RING(RingWidget::class.java, "Next prayer"),
     HIJRI(HijriWidget::class.java, "Hijri date"),
     MONTH(MonthWidget::class.java, "Hijri month"),

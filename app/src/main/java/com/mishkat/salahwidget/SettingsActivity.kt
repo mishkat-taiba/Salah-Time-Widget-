@@ -410,7 +410,8 @@ open class SettingsActivity : Activity() {
     private fun model(col: LinearLayout) {
         ui.header(col, "Forecast source", backAction())
         val c = ui.card(col)
-        val notes = listOf("Open-Meteo's own blend of the best models for your area", "European Centre (ECMWF)", "US National Weather Service (NOAA)", "German Weather Service (DWD)")
+        val notes = listOf("Uses the highest-resolution model for your location at each point of the forecast. Recommended.",
+            "The European Centre's global model", "The US National Weather Service's global model", "The German Weather Service's model")
         MODEL_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.forecastModel == i, notes[i]) { prefs.forecastModel = i; prefs.wxAt = 0L; back() } }
     }
 
@@ -458,12 +459,7 @@ open class SettingsActivity : Activity() {
         ui.switchRow(n, "Tahajjud", prefs.tahajjud, "At the start of the last third of the night") { prefs.tahajjud = it; render() }
         if (prefs.tahajjud) ui.stepRow(n, "Later by", prefs.tahajjudOffset, 0, 120, " min", step = 10, zero = "On time") { prefs.tahajjudOffset = it }
         val more = ui.card(col, Tok.GAP)
-        ui.navRow(more, "Coming up", caption = "Every notification due in the next day") { open("upcoming") }
-        ui.navRow(more, "Each prayer", caption = "A different sound or a reminder before the adhan, prayer by prayer") { open("each") }
-        ui.navRow(more, "Sounds and channels", caption = "Change each sound in the phone's own settings") {
-            Alerts.channels(this)
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-        }
+        ui.navRow(more, "Each prayer", caption = "What sounds when, and changes prayer by prayer") { open("each") }
     }
 
     /** The adhan recording. Recordings are not in the app yet: the phone's alarm sound stands in. */
@@ -480,14 +476,30 @@ open class SettingsActivity : Activity() {
         ui.caption(col, "Recorded adhans will be added here, each downloaded only when chosen.")
     }
 
-    /** Per prayer, for the few who want it: sound, a reminder before the adhan. */
+    /** Per prayer: what will sound and when, then changes prayer by prayer, then the other reminders due. */
     private fun each(col: LinearLayout) {
         ui.header(col, "Each prayer", backAction())
+        val now = System.currentTimeMillis()
+        val due = Alerts.upcoming(this, now).filter { it.at > now }
         val c = ui.card(col)
         for (k in SALAH_KEYS) {
             val mode = listOf("Adhan", "Tone", "Off")[prefs.alertMode(k).coerceIn(0, 2)]
             val before = prefs.beforeAdhan(k)
-            ui.navRow(c, SALAH_NAMES.getValue(k), mode + if (before > 0) " · $before min before" else "") { open("each:$k") }
+            val next = (PrayerCalc.today(now)..PrayerCalc.today(now) + 1).flatMap { PrayerCalc.dayTimes(it, prefs) }.firstOrNull { it.key == k && it.at > now }
+            val whenText = next?.let { (if (PrayerCalc.today(it.at) == PrayerCalc.today(now)) "" else "tomorrow ") + Fmt.time(this, it.at) } ?: ""
+            ui.navRow(c, SALAH_NAMES.getValue(k), caption = listOf(whenText, mode + if (before > 0) ", reminder $before min before" else "").filter { it.isNotEmpty() }.joinToString(" · ")) { open("each:$k") }
+        }
+        // Everything else due in the next day
+        val others = due.filter { it.kind != "adhan" && it.kind != "before" && it.title.isNotEmpty() && it.at < now + 30 * 3_600_000L }
+        if (others.isNotEmpty()) {
+            ui.section(col, "Other reminders")
+            val o = ui.card(col)
+            for (a in others) ui.tableRow(o, listOf(Fmt.time(this, a.at), a.title), 0, Tok.BODY)
+        }
+        val ph = ui.card(col, Tok.GAP)
+        ui.navRow(ph, "Phone notification settings", caption = "Vibration, Do Not Disturb, lock screen, and the phone tone used for each type of notification") {
+            Alerts.channels(this)
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
     }
 

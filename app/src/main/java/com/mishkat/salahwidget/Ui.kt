@@ -163,6 +163,59 @@ class Ui(val a: Activity) {
     fun gear(onClick: () -> Unit) = roundButton("\u2699\uFE0E", "Settings", onClick)
 
     /** Screen header: optional back button, title, then actions on the right. Always 56 tall. */
+    /**
+     * The header of the four main tabs: one height, title size and button place everywhere, then a
+     * two-line subtitle of fixed height, so nothing at the top moves when switching tabs.
+     */
+    fun tabHeader(col: LinearLayout, title: String, logo: Boolean, line1: CharSequence, line2: CharSequence, right: CharSequence? = null, vararg actions: View) {
+        val row = horizontal().apply { minimumHeight = px(56) }
+        if (logo) row.addView(android.widget.ImageView(a).apply { setImageResource(R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = -px(10); marginEnd = px(0) })
+        row.addView(text(title, 24f, medium = true).apply { letterSpacing = -0.01f }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.forEach { row.addView(it) }
+        col.addView(row, lp())
+        val fs = a.resources.configuration.fontScale
+        val h = px(((Tok.LABEL + Tok.BODY) * 1.3f + 10f) * fs)
+        val sub = horizontal().apply { gravity = Gravity.CENTER_VERTICAL }
+        val left = vertical()
+        left.addView(text(line1, Tok.LABEL, p.muted), lp())
+        left.addView(text(line2, Tok.BODY).apply { setPadding(0, px(2), 0, 0) }, lp())
+        sub.addView(left, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (right != null) sub.addView(text(right, 22f, p.accent).apply { textDirection = View.TEXT_DIRECTION_RTL; setPadding(px(8), 0, 0, 0) })
+        col.addView(sub, lp(ViewGroup.LayoutParams.MATCH_PARENT, h).apply { bottomMargin = px(6) })
+    }
+
+    /** Pull the page down from the top to run onRefresh. The page follows the finger, then springs back. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun pullToRefresh(col: LinearLayout, onRefresh: () -> Unit) {
+        val sv = col.parent as? ScrollView ?: return
+        val spinner = android.widget.ProgressBar(a).apply {
+            indeterminateTintList = ColorStateList.valueOf(p.accent); alpha = 0f; isIndeterminate = true
+        }
+        (sv.parent as? FrameLayout)?.addView(spinner, FrameLayout.LayoutParams(px(28), px(28), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(14) })
+        var startY = -1f
+        val trigger = px(72).toFloat()
+        sv.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { startY = if (sv.scrollY == 0) e.rawY else -1f; false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (startY < 0 && sv.scrollY == 0) startY = e.rawY
+                    val pull = if (startY >= 0) ((e.rawY - startY) * 0.45f).coerceIn(0f, trigger * 1.3f) else 0f
+                    if (pull > 0f) { col.translationY = pull; spinner.alpha = (pull / trigger).coerceAtMost(1f); true } else false
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    val pulled = col.translationY
+                    startY = -1f
+                    if (pulled >= trigger) { spinner.alpha = 1f; col.postDelayed({ onRefresh() }, 250) }
+                    else spinner.animate().alpha(0f).setDuration(150).start()
+                    col.animate().translationY(0f).setDuration(200).start()
+                    pulled > 0f
+                }
+                else -> false
+            }
+        }
+    }
+
     fun header(col: LinearLayout, title: String, back: (() -> Unit)?, vararg actions: View) {
         val row = horizontal().apply { minimumHeight = px(56) }
         if (back != null) row.addView(roundButton("\u2039", "Back", back).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0; (layoutParams as LinearLayout.LayoutParams).marginEnd = px(10) })
@@ -238,8 +291,8 @@ class Ui(val a: Activity) {
      * A control too wide to sit beside its label goes under it, at the right. The label then keeps the
      * full width, so it never breaks inside a word.
      */
-    private fun place(row: LinearLayout, left: LinearLayout, label: String, control: View, controlPx: Float) {
-        if (measure(label, Tok.BODY) + controlPx + px(16) <= rowRoom) { row.addView(control); return }
+    private fun place(row: LinearLayout, left: LinearLayout, label: String, control: View, controlPx: Float, extra: Float = 0f) {
+        if (labelPx(label) + extra + controlPx + px(16) <= rowRoom) { row.addView(control); return }
         row.removeView(left)
         val stack = vertical()
         stack.addView(left, lp())
@@ -390,19 +443,26 @@ class Ui(val a: Activity) {
         addRow(card, row); return row
     }
 
+    private fun labelPx(label: String) = measure(label, Tok.BODY)
+
     /** Two or three choices: a segmented control, always 34 tall. */
     fun segRow(card: LinearLayout, label: String, options: List<String>, selected: Int, caption: String? = null, info: String? = null, onPick: (Int) -> Unit): View {
         val (row, left) = rowShell(label, caption, info)
+        // The (i) after the label counts too. If label and control don't fit side by side, the segments
+        // first tighten; if that is still not enough, the control goes under the label. Nothing is cut.
+        val dot = if (info != null) px(30).toFloat() else 0f
+        fun segPx(pad: Int) = options.sumOf { (measure(it, Tok.LABEL) + px(2 * pad)).toDouble() }.toFloat() + px(6)
+        val segPad = if (labelPx(label) + dot + segPx(12) + px(16) <= rowRoom) 12 else 8
         val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
         val views = options.mapIndexed { i, o ->
             text(o, Tok.LABEL, p.muted).apply {
-                gravity = Gravity.CENTER; minHeight = px(Tok.STEP - 6); setPadding(px(12), 0, px(12), 0)
+                gravity = Gravity.CENTER; minHeight = px(Tok.STEP - 6); setPadding(px(segPad), 0, px(segPad), 0)
                 setOnClickListener { onPick(i); paintSeg(seg, i) }
             }
         }
         views.forEach { seg.addView(it, lp(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP - 6))) }
         paintSeg(seg, selected)
-        place(row, left, label, seg, options.sumOf { (measure(it, Tok.LABEL) + px(24)).toDouble() }.toFloat() + px(6))
+        place(row, left, label, seg, segPx(segPad), dot)
         addRow(card, row); return row
     }
 

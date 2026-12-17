@@ -5,7 +5,7 @@ set -u
 PKG=com.mishkat.salahwidget
 OUT=screens
 mkdir -p "$OUT"
-adb install -r SalahWidget.apk
+adb install -r Mawqut.apk
 adb root >/dev/null 2>&1; sleep 2
 adb shell service call alarm 3 s16 Asia/Riyadh >/dev/null 2>&1
 adb shell settings put global auto_time_zone 0 >/dev/null 2>&1
