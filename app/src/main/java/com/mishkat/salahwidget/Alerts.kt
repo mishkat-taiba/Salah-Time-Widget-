@@ -42,7 +42,7 @@ object Alerts {
             for (p in day.filter { it.salah }) {
                 val iq = p.at + prefs.iqama(p.key) * 60_000L
                 if (prefs.notifyOn && prefs.alertMode(p.key) < 2)
-                    out += Alert(p.at, "adhan", p.key, p.name, "${hm(p.at)} · iqama ${hm(iq)}")
+                    out += Alert(p.at, "adhan", p.key, p.name, "${hm(p.at)} · iqama ${hm(iq)}\nSunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}")
                 if (prefs.notifyOn && prefs.iqamaReminder > 0 && prefs.iqama(p.key) > prefs.iqamaReminder)
                     out += Alert(iq - prefs.iqamaReminder * 60_000L, "remind", p.key, "Iqama in ${prefs.iqamaReminder} min", "${p.name} iqama at ${hm(iq)}")
                 if (prefs.silentAtIqama) {
@@ -133,7 +133,8 @@ object Alerts {
         val n = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(a.title)
-            .setContentText(a.text)
+            .setContentText(a.text.substringBefore("\n"))
+            .setStyle(Notification.BigTextStyle().bigText(a.text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (channel == CH_ADHAN) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)

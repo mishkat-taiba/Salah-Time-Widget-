@@ -14,6 +14,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The sunnah prayers around each fard, as shown on the Prepare screen and in the adhan notification. */
+object Sunnah {
+    fun of(key: String, jumuah: Boolean = false): String = when (key) {
+        "fajr" -> "2 rak'ahs before"
+        "dhuhr" -> if (jumuah) "4 before, and 4 or 2 after" else "4 before, 2 after"
+        "asr" -> "4 before (not emphasised)"
+        "maghrib" -> "2 after"
+        else -> "2 after, then Witr"
+    }
+}
+
 /** Arabic forms for the Hijri date: Arabic-Indic digits and the month names. */
 object Arabic {
     val MONTHS = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
@@ -113,7 +124,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         val oval = RectF(cx - r, cy - r, cx + r, cy + r)
         if (litTo < 180.0) c.drawArc(oval, 180f, (180.0 - litTo).toFloat(), false, line)
 
-        // the five, with labels outside the ring (Maghrib, on the horizon, is labelled inside)
+        // the five on the ring
         txt.textSize = 12 * d * fs
         for (m in marks) {
             val a = angle(m.at)
@@ -121,21 +132,6 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             val past = m.at <= now
             fill.color = p.bg; c.drawCircle(x, y, 7 * d, fill)
             fill.color = if (past) p.accent else dim(p.muted, 0.75f); c.drawCircle(x, y, 5 * d, fill)
-            val label = m.name + " " + Fmt.time(ctx, m.at)
-            txt.color = if (past) p.text else p.muted
-            txt.isFakeBoldText = false
-            val tw = txt.measureText(label)
-            val cosA = cos(Math.toRadians(a)); val sinA = sin(Math.toRadians(a))
-            var lx: Float; var ly: Float
-            when {
-                abs(sinA) < 0.2 && cosA > 0 -> { lx = x - 8 * d - tw; ly = y - 9 * d }          // Maghrib: inside, above the line
-                abs(sinA) < 0.2 && cosA < 0 -> { lx = x + 8 * d; ly = y - 9 * d }               // sunrise side: inside
-                cosA > 0.3 -> { lx = x + 10 * d; ly = y + 4 * d }
-                cosA < -0.3 -> { lx = x - 10 * d - tw; ly = y + 4 * d }
-                else -> { lx = x - tw / 2; ly = if (sinA > 0) y - 12 * d else y + 18 * d }
-            }
-            lx = lx.coerceIn(2 * d, w - tw - 2 * d)
-            c.drawText(label, lx, ly, txt)
         }
 
         // the sun (by day) or a small marker on the night arc
@@ -146,6 +142,31 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         } else {
             fill.color = p.bg; c.drawCircle(sx, sy, 8 * d, fill)
             fill.color = p.text; c.drawCircle(sx, sy, 5 * d, fill)
+        }
+
+        // labels last, set out beyond the sun's halo so nothing covers them
+        for (m in marks) {
+            val a = angle(m.at)
+            val past = m.at <= now
+            val label = m.name + " " + Fmt.time(ctx, m.at)
+            txt.color = if (past) p.text else p.muted
+            val tw = txt.measureText(label)
+            val cosA = cos(Math.toRadians(a)); val sinA = sin(Math.toRadians(a))
+            val (x, y) = pt(a)
+            val (ax, ay) = pt(a, r + 20 * d)
+            val half = txt.textSize * 0.35f
+            var lx: Float; var ly: Float
+            when {
+                abs(sinA) < 0.2 && cosA > 0 -> { lx = x - 12 * d - tw; ly = y - 12 * d }        // Maghrib: inside, above the line
+                abs(sinA) < 0.2 && cosA < 0 -> { lx = x + 12 * d; ly = y - 12 * d }
+                cosA > 0.3 -> { lx = ax; ly = ay + half }
+                cosA < -0.3 -> { lx = ax - tw; ly = ay + half }
+                else -> { lx = ax - tw / 2; ly = if (sinA > 0) ay + half - 2 * d else ay + half + 6 * d }
+            }
+            // keep clear of the sun when it sits next to a label inside the ring
+            if (now in sunrise..sunset && abs(lx + tw / 2 - sx) < tw / 2 + 18 * d && abs(ly - half - sy) < 20 * d) ly = sy + 26 * d
+            lx = lx.coerceIn(2 * d, w - tw - 2 * d)
+            c.drawText(label, lx, ly, txt)
         }
 
         // next prayer and countdown in the lower half
@@ -194,15 +215,6 @@ class SunArc(context: Context, private val p: Palette, private val ctx: Context,
         line.pathEffect = null
         val nowA = ang(now)
         if (now > rise) { line.color = p.accent; line.strokeWidth = 4 * d; c.drawArc(oval, 180f, (180 - nowA).toFloat(), false, line) }
-        txt.textSize = 11 * d * fs
-        for ((name, t) in listOf("Dhuhr" to dhuhr, "Asr" to asr)) {
-            val (x, y) = pt(ang(t))
-            fill.color = p.card; c.drawCircle(x, y, 6 * d, fill)
-            fill.color = if (t <= now) p.accent else dim(p.muted, 0.75f); c.drawCircle(x, y, 4 * d, fill)
-            txt.color = p.muted
-            val tw = txt.measureText(name)
-            if (x < cx) c.drawText(name, x - 10 * d - tw, y - 4 * d, txt) else c.drawText(name, x + 10 * d, y - 4 * d, txt)
-        }
         if (now in rise..set) { val (sx, sy) = pt(nowA); fill.color = p.accent; c.drawCircle(sx, sy, 9 * d, fill) }
         txt.textSize = 12 * d * fs; txt.color = p.muted; txt.textAlign = Paint.Align.CENTER
         c.drawText("Sunrise " + Fmt.time(ctx, rise), cx - r, h - 4 * d, txt)

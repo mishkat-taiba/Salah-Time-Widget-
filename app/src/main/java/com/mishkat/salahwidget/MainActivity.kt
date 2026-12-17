@@ -313,13 +313,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         ui.section(col, "Sunnah prayers")
         val s = ui.card(col)
-        val sunnah = when (p.key) {
-            "fajr" -> "2 rak'ahs before"
-            "dhuhr" -> if (p.name == "Jumu'ah") "4 before, and 4 or 2 after" else "4 before, 2 after"
-            "asr" -> "4 before (not emphasised)"
-            "maghrib" -> "2 after"
-            else -> "2 after, then Witr"
-        }
+        val sunnah = Sunnah.of(p.key, p.name == "Jumu'ah")
         ui.tableRow(s, listOf(sunnah), 0, Tok.BODY).also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f } }
 
         ui.section(col, "Reminder")
@@ -528,8 +522,8 @@ class MainActivity : Activity(), SensorEventListener {
         val unit = if (prefs.celsius) "celsius" else "fahrenheit"
         val wind = if (prefs.celsius) "kmh" else "mph"
         val url = String.format(Locale.US,
-            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
-            "&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
+            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day,surface_pressure" +
+            "&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant" +
             "&timezone=auto&forecast_days=7&temperature_unit=%s&wind_speed_unit=%s%s", prefs.lat, prefs.lng, unit, wind, Weather.modelParam(prefs))
         val o = fetched(wxKey("main"), url) ?: run { ui.caption(col, "Loading\u2026"); return }
         if (o.length() == 0) { ui.caption(col, "Couldn't reach the forecast. Check the connection and tap refresh."); return }
@@ -568,9 +562,9 @@ class MainActivity : Activity(), SensorEventListener {
             "Humidity" to num(cur.optDouble("relative_humidity_2m")) + "%",
             "Wind" to num(cur.optDouble("wind_speed_10m")) + if (prefs.celsius) " km/h" else " mph",
             "UV" to num(dArr("uv_index_max", 0)),
-            "Sunrise" to clock(daily.optJSONArray("sunrise")?.optString(0)),
-            "Sunset" to clock(daily.optJSONArray("sunset")?.optString(0)),
-            "Rain" to num(dArr("precipitation_probability_max", 0)) + "%")
+            "Rain chance" to num(dArr("precipitation_probability_max", 0)) + "%",
+            "Rain today" to (dArr("precipitation_sum", 0).let { if (it.isNaN()) "\u2013" else "%.1f mm".format(it) }),
+            "Pressure" to num(cur.optDouble("surface_pressure")) + " hPa")
         // As many tiles to a row as fit whole: 2, 3 or 6
         val tileNeed = ui.px(2 * Tok.PAD + Tok.GAP / 2) + tiles.maxOf { maxOf(ui.measure(it.first, Tok.CAPTION), ui.measure(it.second, Tok.BODY)) }
         val per = listOf(6, 3, 2).first { it == 2 || tileNeed * it <= resources.displayMetrics.widthPixels - ui.px(2 * Tok.EDGE) }
@@ -605,7 +599,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }, ui.lp())
 
-        ui.section(col, "7 days")
+        ui.section(col, "Next 7 days")
         val week = ui.card(col)
         val maxs = (0 until 7).map { dArr("temperature_2m_max", it) }.filter { !it.isNaN() }
         val mins = (0 until 7).map { dArr("temperature_2m_min", it) }.filter { !it.isNaN() }
@@ -619,7 +613,18 @@ class MainActivity : Activity(), SensorEventListener {
             r.addView(ui.text(num(dArr("temperature_2m_min", i)) + "\u00B0", Tok.BODY, ui.p.muted).apply { gravity = Gravity.END }, ui.lp(ui.px(36), ViewGroup.LayoutParams.WRAP_CONTENT))
             r.addView(RangeBar(this, ui.p, lo, hi, dArr("temperature_2m_min", i), dArr("temperature_2m_max", i)), LinearLayout.LayoutParams(ui.px(72), ui.px(6)).apply { marginStart = ui.px(8); marginEnd = ui.px(8) })
             r.addView(ui.text(num(dArr("temperature_2m_max", i)) + "\u00B0").apply { gravity = Gravity.END }, ui.lp(ui.px(32), ViewGroup.LayoutParams.WRAP_CONTENT))
-            week.addView(r, ui.lp())
+            // the day's detail under it: rain, wind and UV
+            val day = ui.vertical().apply { setPadding(0, ui.px(8), 0, ui.px(8)) }
+            day.addView(r, ui.lp())
+            val rainPct = dArr("precipitation_probability_max", i); val rainMm = dArr("precipitation_sum", i)
+            val windMax = dArr("wind_speed_10m_max", i); val windDir = dArr("wind_direction_10m_dominant", i)
+            val bits = listOfNotNull(
+                if (rainPct.isNaN()) null else "Rain ${rainPct.roundToInt()}%" + (if (!rainMm.isNaN() && rainMm >= 0.1) " · %.1f mm".format(rainMm) else ""),
+                if (windMax.isNaN()) null else "Wind ${windMax.roundToInt()} ${if (prefs.celsius) "km/h" else "mph"}" + (if (windDir.isNaN()) "" else " " + compass(windDir)),
+                dArr("uv_index_max", i).let { if (it.isNaN()) null else "UV ${it.roundToInt()}" })
+            day.addView(ui.text(bits.joinToString(" · "), Tok.CAPTION, ui.p.muted, lines = 2).apply { setPadding(ui.px(58), ui.px(2), 0, 0) }, ui.lp())
+            if (week.childCount > 0) week.addView(View(this).apply { setBackgroundColor(ui.p.line) }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+            week.addView(day, ui.lp())
         }
         ui.accentLink(col, "Compare forecasts") { sub = "compare"; render() }
         ui.caption(col, "Forecast from Open-Meteo.")
@@ -652,6 +657,9 @@ class MainActivity : Activity(), SensorEventListener {
         }
         ui.caption(col, "Nothing is averaged in the app. Best match, the default source, is Open-Meteo's own blend.")
     }
+
+    /** Wind direction as one of eight compass points: where the wind comes from. */
+    private fun compass(deg: Double): String = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[(((deg % 360) + 382.5) / 45).toInt() % 8]
 
     /** JSON from the cache, or null while it loads (then the page redraws). An empty object means it failed. */
     private fun fetched(key: String, url: String): JSONObject? {
