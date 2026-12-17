@@ -200,21 +200,27 @@ class MainActivity : Activity(), SensorEventListener {
         ui.pager(col, label, "Previous day", "Next day", { day--; render() }, { day++; render() }, { day = todayEd; render() })
 
         val pts = PrayerCalc.allOfDay(day, prefs)
-        if (day == todayEd) {
-            // The live dial: the day ring with the sun now, and the next prayer
+        run {
+            // The dial on every day. Today: live, with the sun now and the next prayer. Other days: that day's daylight.
+            val isToday = day == todayEd
             val times = PrayerCalc.dayTimes(day, prefs)
             val salahs = (todayEd..todayEd + 1).flatMap { PrayerCalc.dayTimes(it, prefs) }.filter { it.salah }
-            val next = salahs.firstOrNull { it.at > now }
+            val next = if (isToday) salahs.firstOrNull { it.at > now } else null
             val dial = DayDial(this, ui.p, this).apply {
+                live = isToday
                 sunrise = times[1].at; sunset = times[5].at
                 prevSunset = PrayerCalc.dayTimes(day - 1, prefs)[5].at
                 nextSunrise = PrayerCalc.dayTimes(day + 1, prefs)[1].at
                 marks = times.filter { it.salah }.map { DayDial.Mark(it.name, it.at) }
                 nextName = next?.name ?: ""; nextAt = next?.at ?: 0L
-                contentDescription = next?.let { "Next prayer ${it.name} at ${Fmt.time(this@MainActivity, it.at)}" } ?: "Day ring"
+                contentDescription = next?.let { "Next prayer ${it.name} at ${Fmt.time(this@MainActivity, it.at)}" }
+                    ?: "Sunrise ${Fmt.time(this@MainActivity, times[1].at)}, sunset ${Fmt.time(this@MainActivity, times[5].at)}"
             }
             col.addView(dial, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(250)))
-            if (next != null) col.addView(ui.text("Adhan ${Fmt.time(this, next.at)} · Iqama ${Fmt.time(this, next.at + prefs.iqama(next.key) * 60_000L)}",
+            // the line under the dial keeps its place on every day
+            if (!isToday) col.addView(ui.text("Sunrise ${Fmt.time(this, times[1].at)} · Sunset ${Fmt.time(this, times[5].at)}",
+                Tok.LABEL, ui.p.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.px(10)) }, ui.lp())
+            else if (next != null) col.addView(ui.text("Adhan ${Fmt.time(this, next.at)} · Iqama ${Fmt.time(this, next.at + prefs.iqama(next.key) * 60_000L)}",
                 Tok.LABEL, ui.p.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.px(10)) }, ui.lp())
         }
 

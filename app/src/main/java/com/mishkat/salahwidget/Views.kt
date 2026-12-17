@@ -87,6 +87,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
     var sunrise = 0L; var sunset = 0L; var prevSunset = 0L; var nextSunrise = 0L
     var marks: List<Mark> = emptyList()
     var nextName = ""; var nextAt = 0L
+    /** false: another day. The ring shows that day's daylight and times, with no sun or countdown. */
+    var live = true
     private val d = resources.displayMetrics.density
     private val fs = resources.configuration.fontScale
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -94,7 +96,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ticker = object : Runnable { override fun run() { invalidate(); postDelayed(this, 1000) } }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); post(ticker) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (live) post(ticker) }
     override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
 
     /** Sunrise at 180°, sunset at 0°, the night continuing below from 0° to -180°. */
@@ -110,7 +112,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         val r = min(w * 0.27f, (h - 60 * d) / 2f)
         val cx = w / 2f; val cy = r + 38 * d
         fun pt(a: Double, rr: Float = r) = Pair(cx + rr * cos(Math.toRadians(a)).toFloat(), cy - rr * sin(Math.toRadians(a)).toFloat())
-        val now = System.currentTimeMillis()
+        // Another day: drawn as if just after sunset, so the whole daylight arc is lit
+        val now = if (live) System.currentTimeMillis() else sunset + 1
 
         line.color = p.line.let { if (p.light) dim(p.muted, 0.5f) else ringColour() }
         line.strokeWidth = 2 * d
@@ -130,14 +133,15 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         for (m in marks) {
             val a = angle(m.at)
             val (x, y) = pt(a)
-            val past = m.at <= now
+            val past = m.at <= now || !live
             fill.color = p.bg; c.drawCircle(x, y, 7 * d, fill)
             fill.color = if (past) p.accent else dim(p.muted, 0.75f); c.drawCircle(x, y, 5 * d, fill)
         }
 
         // the sun (by day) or a small marker on the night arc
         val (sx, sy) = pt(nowA)
-        if (now in sunrise..sunset) {
+        if (!live) {
+        } else if (now in sunrise..sunset) {
             fill.color = dim(p.accent, 0.22f); c.drawCircle(sx, sy, 16 * d, fill)
             fill.color = p.accent; c.drawCircle(sx, sy, 10 * d, fill)
         } else {
@@ -148,7 +152,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         // labels last, set out beyond the sun's halo so nothing covers them
         for (m in marks) {
             val a = angle(m.at)
-            val past = m.at <= now
+            val past = m.at <= now || !live
             val label = m.name + " " + Fmt.time(ctx, m.at)
             txt.color = if (past) p.text else p.muted
             val tw = txt.measureText(label)
@@ -174,7 +178,16 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         }
 
         // next prayer and countdown in the lower half
-        if (nextAt > now) {
+        if (!live) {
+            txt.textAlign = Paint.Align.CENTER
+            txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
+            c.drawText("DAYLIGHT", cx, cy + 22 * d * fs, txt)
+            txt.letterSpacing = 0f
+            txt.color = p.text; txt.textSize = 32 * d * fs; txt.isFakeBoldText = true
+            val mins = (sunset - sunrise) / 60_000
+            c.drawText("${mins / 60}h ${mins % 60}m", cx, cy + 22 * d * fs + 36 * d * fs, txt)
+            txt.isFakeBoldText = false; txt.textAlign = Paint.Align.LEFT
+        } else if (nextAt > now) {
             txt.textAlign = Paint.Align.CENTER
             txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
             c.drawText("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)

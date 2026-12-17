@@ -208,11 +208,22 @@ class Ui(val a: Activity) {
         card.addView(row, lp())
     }
 
-    /** Label (and optional caption under it) on the left, control on the right. Always at least 52 tall. */
-    private fun rowShell(label: String, caption: String?): Pair<LinearLayout, LinearLayout> {
+    /**
+     * Label (and optional caption under it) on the left, control on the right. Always at least 52 tall.
+     * info: an explanation kept behind a small (i) after the label; tapping it shows or hides the text.
+     */
+    private fun rowShell(label: String, caption: String?, info: String? = null): Pair<LinearLayout, LinearLayout> {
         val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
         val left = vertical()
-        left.addView(text(label, Tok.BODY, p.text, lines = 3), lp())
+        if (info == null) left.addView(text(label, Tok.BODY, p.text, lines = 3), lp())
+        else {
+            val head = horizontal()
+            head.addView(text(label, Tok.BODY, p.text, lines = 3))
+            val more = text(info, Tok.CAPTION, p.muted, lines = 8).apply { setPadding(0, px(3), 0, 0); visibility = View.GONE }
+            head.addView(infoDot { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
+            left.addView(head, lp())
+            left.addView(more, lp())
+        }
         if (caption != null) left.addView(text(caption, Tok.CAPTION, p.muted, lines = 8).apply { setPadding(0, px(3), 0, 0) }, lp())
         row.addView(left, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(12) })
         return row to left
@@ -246,8 +257,8 @@ class Ui(val a: Activity) {
     }
 
     /** On or off: always a switch on the right. */
-    fun switchRow(card: LinearLayout, label: String, on: Boolean, caption: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit): Switch {
-        val (row, _) = rowShell(label, caption)
+    fun switchRow(card: LinearLayout, label: String, on: Boolean, caption: String? = null, enabled: Boolean = true, info: String? = null, onChange: (Boolean) -> Unit): Switch {
+        val (row, _) = rowShell(label, caption, info)
         val sw = Switch(a).apply {
             isChecked = on; isEnabled = enabled
             val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
@@ -261,9 +272,121 @@ class Ui(val a: Activity) {
         addRow(card, row); return sw
     }
 
+    /** The small (i) after a label: a 28 dp tap target around a 16 dp ring. */
+    fun infoDot(onTap: () -> Unit): View = text("i", 11f, p.muted, medium = true).apply {
+        gravity = Gravity.CENTER
+        background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(px(1.2f), p.muted) }, px(6))
+        layoutParams = LinearLayout.LayoutParams(px(28), px(28)).apply { marginStart = px(2) }
+        contentDescription = "More about this"
+        setOnClickListener { onTap() }
+    }
+
+    /**
+     * A drop-down: the chosen value in a box with a chevron; tapping opens a list under it.
+     * swatches: an optional colour dot for each option (themes).
+     */
+    fun dropRow(card: LinearLayout, label: String, options: List<String>, selected: Int, shown: String = options[selected],
+                swatches: List<Int>? = null, onPick: (Int) -> Unit): View {
+        val (row, left) = rowShell(label, null)
+        val box = horizontal().apply {
+            background = round(p.bg, 11f); setPadding(px(14), 0, px(10), 0); minimumHeight = px(Tok.STEP)
+        }
+        box.addView(text(shown, Tok.LABEL, p.text))
+        box.addView(chevron(), LinearLayout.LayoutParams(px(18), px(18)).apply { marginStart = px(8) })
+        box.setOnClickListener { showDrop(box, options, selected, swatches, onPick) }
+        place(row, left, label, box, measure(shown, Tok.LABEL) + px(50))
+        addRow(card, row); return row
+    }
+
+    private fun chevron() = object : View(a) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = p.muted; strokeWidth = px(1.8f).toFloat(); style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val path = android.graphics.Path().apply { moveTo(w * 0.22f, h * 0.38f); lineTo(w * 0.5f, h * 0.66f); lineTo(w * 0.78f, h * 0.38f) }
+            c.drawPath(path, paint)
+        }
+    }
+
+    private fun showDrop(anchor: View, options: List<String>, selected: Int, swatches: List<Int>?, onPick: (Int) -> Unit) {
+        val list = vertical().apply {
+            background = GradientDrawable().apply { cornerRadius = px(16).toFloat(); setColor(Tone.mix(p.card, Color.WHITE, 0.04f)); setStroke(px(1), p.line) }
+            setPadding(px(6), px(6), px(6), px(6)); elevation = px(8).toFloat()
+        }
+        var popup: android.widget.PopupWindow? = null
+        options.forEachIndexed { i, o ->
+            val r = horizontal().apply { minimumHeight = px(Tok.ROW - 4); setPadding(px(12), 0, px(12), 0) }
+            if (i == selected) r.background = round(p.plate, 10f)
+            swatches?.getOrNull(i)?.let { c ->
+                r.addView(View(a).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke(px(1), p.line) } },
+                    LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(12) })
+            }
+            r.addView(text(o, Tok.BODY, p.text), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(text(if (i == selected) "\u2713" else "", 17f, p.accent).apply { minWidth = px(22); gravity = Gravity.END })
+            r.setOnClickListener { popup?.dismiss(); if (i != selected) onPick(i) }
+            list.addView(r, lp())
+        }
+        val widest = options.maxOf { measure(it, Tok.BODY) } + px(if (swatches != null) 30 else 0) + px(70)
+        val w = maxOf(anchor.width, widest.toInt()).coerceAtMost(rowRoom)
+        popup = android.widget.PopupWindow(list, w, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = px(8).toFloat(); setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); isOutsideTouchable = true
+        }
+        popup.showAsDropDown(anchor, anchor.width - w, px(6))
+    }
+
+    /**
+     * A title (with optional info) and a set of on/off chips that wrap onto more lines when they don't fit.
+     * allowed(i): whether chip i may be turned on now (a limit reached greys the rest).
+     */
+    fun chipsRow(card: LinearLayout, title: String, names: List<String>, on: List<Boolean>, allowed: (Int) -> Boolean, onToggle: (Int, Boolean) -> Unit): View {
+        val box = vertical().apply { setPadding(0, px(12), 0, px(12)) }
+        box.addView(text(title, Tok.BODY, p.text, lines = 2), lp())
+        var line = horizontal(); var used = 0f
+        val room = rowRoom.toFloat()
+        box.addView(line, lp().apply { topMargin = px(10) })
+        names.forEachIndexed { i, n ->
+            val w = measure(n, Tok.LABEL) + px(36)
+            if (used > 0 && used + w > room) { line = horizontal(); used = 0f; box.addView(line, lp().apply { topMargin = px(8) }) }
+            val canTurnOn = on[i] || allowed(i)
+            val chip = text(n, Tok.LABEL, if (on[i]) p.text else p.muted).apply {
+                gravity = Gravity.CENTER; setPadding(px(14), 0, px(14), 0); minHeight = px(Tok.STEP)
+                background = GradientDrawable().apply { cornerRadius = px(17).toFloat(); if (on[i]) { setColor(p.plate); setStroke(px(1), p.accent) } else setStroke(px(1), p.line) }
+                alpha = if (canTurnOn) 1f else 0.4f
+                contentDescription = n + if (on[i]) ", on" else ", off"
+                setOnClickListener { if (canTurnOn) onToggle(i, !on[i]) }
+            }
+            line.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP)).apply { if (used > 0) marginStart = px(8) })
+            used += w + px(8)
+        }
+        addRow(card, box); return box
+    }
+
+    /** Two segmented controls in one row, each after its own label (Clock S M L, Text S M L). */
+    fun pairSegRow(card: LinearLayout, l1: String, o1: List<String>, s1: Int, l2: String, o2: List<String>, s2: Int, onPick: (Int, Int) -> Unit): View {
+        val row = horizontal().apply { minimumHeight = px(Tok.ROW); setPadding(0, px(8), 0, px(8)) }
+        fun half(label: String, opts: List<String>, sel: Int, which: Int): LinearLayout {
+            val h = horizontal()
+            h.addView(text(label, Tok.BODY, p.text), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(8) })
+            val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
+            opts.forEachIndexed { i, o ->
+                seg.addView(text(o, Tok.LABEL, p.muted).apply {
+                    gravity = Gravity.CENTER; minHeight = px(Tok.STEP - 6); setPadding(px(10), 0, px(10), 0)
+                    setOnClickListener { onPick(which, i); paintSeg(seg, i) }
+                }, lp(ViewGroup.LayoutParams.WRAP_CONTENT, px(Tok.STEP - 6)))
+            }
+            paintSeg(seg, sel)
+            h.addView(seg)
+            return h
+        }
+        row.addView(half(l1, o1, s1, 0), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(16) })
+        row.addView(half(l2, o2, s2, 1), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addRow(card, row); return row
+    }
+
     /** Two or three choices: a segmented control, always 34 tall. */
-    fun segRow(card: LinearLayout, label: String, options: List<String>, selected: Int, caption: String? = null, onPick: (Int) -> Unit): View {
-        val (row, left) = rowShell(label, caption)
+    fun segRow(card: LinearLayout, label: String, options: List<String>, selected: Int, caption: String? = null, info: String? = null, onPick: (Int) -> Unit): View {
+        val (row, left) = rowShell(label, caption, info)
         val seg = horizontal().apply { background = round(p.bg, 11f); setPadding(px(3), px(3), px(3), px(3)) }
         val views = options.mapIndexed { i, o ->
             text(o, Tok.LABEL, p.muted).apply {
