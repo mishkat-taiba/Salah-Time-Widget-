@@ -68,12 +68,11 @@ val EXTRA_KEYS = listOf("sunrise", "duha", "maghribend", "midnight", "lastthird"
 const val MAX_EXTRAS = 5
 
 /** Adhan recordings. Only the first works for now; the rest are placeholders until recordings are added. */
-val ADHAN_VOICES = listOf("Phone alarm sound", "Sheikh Said", "Sheikh Ahmed")
-/** Where each recorded voice was recorded, shown under its name. */
-val ADHAN_PLACES = listOf("", "Sultan Hassan Mosque, Cairo", "Omar Makram Mosque, Cairo")
-/** The recordings bundled in the app (res/raw), by voice; Fajr always uses Sheikh Hamed's Fajr adhan. */
-val ADHAN_RAW = listOf("", "adhan_said", "adhan_ahmed")
-const val ADHAN_FAJR_RAW = "adhan_hamed_fajr"
+val ADHAN_VOICES = listOf("Phone alarm sound", "Makkah", "Madinah", "Al-Aqsa")
+/** Where each recorded voice comes from, shown under its name. */
+val ADHAN_PLACES = listOf("", "Masjid al-Haram", "Masjid an-Nabawi", "Al-Aqsa Mosque, Naji Qazzaz")
+/** The recordings bundled in the app (res/raw), by voice. The same recording plays at every prayer, Fajr included. */
+val ADHAN_RAW = listOf("", "adhan_makkah", "adhan_madinah", "adhan_aqsa")
 
 class Prefs(context: Context, private val widgetId: Int = 0) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)

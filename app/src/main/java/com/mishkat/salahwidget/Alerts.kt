@@ -120,7 +120,7 @@ object Alerts {
         })
         nm.createNotificationChannel(NotificationChannel(CH_QUIET, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
         // One channel per recording: a channel's sound cannot change once made. Played whole, as recorded.
-        for (raw in ADHAN_RAW.drop(1) + ADHAN_FAJR_RAW) {
+        for (raw in ADHAN_RAW.drop(1)) {
             val uri = rawUri(context, raw) ?: continue
             nm.createNotificationChannel(NotificationChannel(channelFor(raw), "Adhan: " + voiceName(raw), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(uri, alarmAttrs)
@@ -129,20 +129,20 @@ object Alerts {
     }
 
     private fun channelFor(raw: String) = "adhan_rec_$raw"
-    private fun voiceName(raw: String) = if (raw == ADHAN_FAJR_RAW) "Sheikh Hamed (Fajr)" else ADHAN_VOICES[ADHAN_RAW.indexOf(raw)]
+    private fun voiceName(raw: String) = ADHAN_VOICES[ADHAN_RAW.indexOf(raw)]
 
-    /** The bundled recording, or null if this build has none (it is fetched when the app is built). */
+    /** The bundled recording, or null if this build has none. */
     fun rawUri(context: Context, raw: String): android.net.Uri? {
         if (raw.isEmpty()) return null
         val id = context.resources.getIdentifier(raw, "raw", context.packageName)
         return if (id == 0) null else android.net.Uri.parse("android.resource://${context.packageName}/$id")
     }
 
-    /** The adhan channel for this prayer: the chosen voice's recording (Sheikh Hamed's at Fajr), else the alarm sound. */
+    /** The adhan channel: the chosen voice's recording (at Fajr too, for now), else the alarm sound. */
     private fun adhanChannel(context: Context, key: String, prefs: Prefs): String {
         val voice = prefs.adhanVoice.coerceIn(0, ADHAN_VOICES.size - 1)
         if (voice == 0) return CH_ADHAN
-        val raw = if (key == "fajr") ADHAN_FAJR_RAW else ADHAN_RAW[voice]
+        val raw = ADHAN_RAW[voice]
         return if (rawUri(context, raw) != null) channelFor(raw) else CH_ADHAN
     }
 

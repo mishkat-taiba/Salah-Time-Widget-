@@ -31,9 +31,6 @@ jobs:
         run: |
           if [ -n "$SIGNING_KEYSTORE_B64" ]; then mkdir -p keystore; echo "$SIGNING_KEYSTORE_B64" | base64 -d > keystore/salah.keystore; echo "signing key from secrets"; fi
 
-      - name: Adhan recordings
-        run: bash tools/fetch_adhan.sh
-
       - name: Build
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}

@@ -452,7 +452,6 @@ open class SettingsActivity : Activity() {
         val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("")
         ui.navRow(c, "Version", v ?: "") {}
         ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo. The red and white twilight settings use provisional values until checked against a scholarly reference.")
-        ui.caption(col, "Adhan recordings: Sheikh Hamed (Mahmoudeya Mosque), Sheikh Said (Sultan Hassan Mosque) and Sheikh Ahmed (Omar Makram Mosque), from Voices and Faces of the Adhan: Cairo by Anna Kipervaser, On Look Films, LLC, held by the World Oral Literature Project, University of Cambridge. Licensed CC BY-NC-ND 3.0. Played unedited.")
     }
 
     private fun notifications(col: LinearLayout) {
@@ -484,7 +483,7 @@ open class SettingsActivity : Activity() {
         ui.navRow(more, "Each prayer", caption = "What sounds when, and changes prayer by prayer") { open("each") }
     }
 
-    /** The adhan recording: the phone's alarm sound, or a muezzin recorded in Cairo. Fajr uses Sheikh Hamed's Fajr adhan. */
+    /** The adhan recording: the phone's alarm sound, or the adhan of Makkah, Madinah or Al-Aqsa. */
     private fun voice(col: LinearLayout) {
         ui.header(col, "Adhan voice", backAction())
         val c = ui.card(col)
@@ -495,7 +494,7 @@ open class SettingsActivity : Activity() {
         }
         val d = ui.card(col, Tok.GAP)
         ui.switchRow(d, "Dua after the adhan", prefs.adhanDua, "Shown in the adhan notification") { prefs.adhanDua = it }
-        ui.caption(col, "With a recorded voice, Fajr uses Sheikh Hamed's Fajr adhan from Mahmoudeya Mosque, Cairo, which includes \"prayer is better than sleep\". The recordings play in full, as recorded. They come from Voices and Faces of the Adhan: Cairo by Anna Kipervaser, On Look Films, held by the University of Cambridge, CC BY-NC-ND 3.0.")
+        ui.caption(col, "The recording plays in full at each adhan. For now the same adhan plays at Fajr, without the Fajr words.")
     }
 
     /** Per prayer: what will sound and when, then changes prayer by prayer, then the other reminders due. */
