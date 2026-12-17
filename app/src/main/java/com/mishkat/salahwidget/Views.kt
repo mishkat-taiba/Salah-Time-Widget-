@@ -158,14 +158,17 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             val half = txt.textSize * 0.35f
             var lx: Float; var ly: Float
             when {
-                abs(sinA) < 0.2 && cosA > 0 -> { lx = x - 12 * d - tw; ly = y - 12 * d }        // Maghrib: inside, above the line
-                abs(sinA) < 0.2 && cosA < 0 -> { lx = x + 12 * d; ly = y - 12 * d }
+                // On the horizon (Maghrib): outside the ring, just above the line, clear of the sun's halo
+                abs(sinA) < 0.2 && cosA > 0 -> { lx = x + 20 * d; ly = y - 8 * d }
+                abs(sinA) < 0.2 && cosA < 0 -> { lx = x - 20 * d - tw; ly = y - 8 * d }
                 cosA > 0.3 -> { lx = ax; ly = ay + half }
                 cosA < -0.3 -> { lx = ax - tw; ly = ay + half }
                 else -> { lx = ax - tw / 2; ly = if (sinA > 0) ay + half - 2 * d else ay + half + 6 * d }
             }
             // keep clear of the sun when it sits next to a label inside the ring
-            if (now in sunrise..sunset && abs(lx + tw / 2 - sx) < tw / 2 + 18 * d && abs(ly - half - sy) < 20 * d) ly = sy + 26 * d
+            // (moved further out, never in towards the countdown)
+            if (now in sunrise..sunset && abs(lx + tw / 2 - sx) < tw / 2 + 18 * d && abs(ly - half - sy) < 20 * d)
+                ly = if (sinA >= 0) sy - 22 * d else sy + 30 * d
             lx = lx.coerceIn(2 * d, w - tw - 2 * d)
             c.drawText(label, lx, ly, txt)
         }
