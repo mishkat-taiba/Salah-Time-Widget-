@@ -144,17 +144,21 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun tabBar(): View {
-        val bar = ui.horizontal().apply { setPadding(ui.px(8), ui.px(8), ui.px(8), ui.px(10)) }
+        val bar = ui.horizontal().apply { setPadding(ui.px(8), ui.px(6), ui.px(8), ui.px(8)) }
         for ((key, label) in listOf("prayers" to "Prayers", "calendar" to "Calendar", "weather" to "Weather", "qibla" to "Qibla")) {
             val on = tab == key
-            val t = ui.text(label, Tok.LABEL, if (on) ui.p.text else ui.p.muted, medium = on).apply {
-                gravity = Gravity.CENTER
-                ellipsize = null
-                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                if (on) background = ui.round(ui.p.plate, 18f)
+            val colour = if (on) ui.p.accent else ui.p.muted
+            val item = ui.vertical().apply {
+                gravity = Gravity.CENTER; minimumHeight = ui.px(52); contentDescription = label
+                isClickable = true; isFocusable = true
                 setOnClickListener { tab = key; sub = null; if (key == "prayers") day = PrayerCalc.today(System.currentTimeMillis()); render() }
             }
-            bar.addView(t, LinearLayout.LayoutParams(0, ui.px(Tok.BUTTON), 1f).apply { marginStart = ui.px(4); marginEnd = ui.px(4) })
+            item.addView(TabIcon(this, key, colour), LinearLayout.LayoutParams(ui.px(24), ui.px(24)))
+            item.addView(ui.text(label, Tok.CAPTION, colour, medium = on).apply {
+                gravity = Gravity.CENTER; ellipsize = null; setPadding(0, ui.px(3), 0, 0)
+                setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(18)))
+            bar.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         return bar
     }
@@ -173,19 +177,58 @@ class MainActivity : Activity(), SensorEventListener {
         val now = System.currentTimeMillis()
         val todayEd = PrayerCalc.today(now)
         val date = LocalDate.ofEpochDay(day)
+
+        // Header: the mark and the name, then settings
+        val head = ui.horizontal().apply { minimumHeight = ui.px(56) }
+        head.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            LinearLayout.LayoutParams(ui.px(44), ui.px(44)).apply { marginStart = -ui.px(10) })
+        head.addView(ui.text("Mawqut", 18f, medium = true), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(gear())
+        col.addView(head, ui.lp())
+
+        // Date: English on the left, the Hijri date in Arabic on the right
+        val h = PrayerCalc.hijri(day, prefs)
+        val dateRow = ui.horizontal().apply { gravity = Gravity.BOTTOM; setPadding(0, ui.px(2), 0, ui.px(6)) }
+        val left = ui.vertical()
+        left.addView(ui.text(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place, Tok.LABEL, ui.p.muted, lines = 2), ui.lp())
+        left.addView(ui.text("${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Tok.BODY).apply { setPadding(0, ui.px(2), 0, 0) }, ui.lp())
+        dateRow.addView(left, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dateRow.addView(ui.text(Arabic.hijri(h), 22f, ui.p.accent).apply { textDirection = View.TEXT_DIRECTION_RTL; setPadding(ui.px(8), 0, 0, 0) })
+        col.addView(dateRow, ui.lp())
+
         val label = when (day) { todayEd -> "Today"; todayEd + 1 -> "Tomorrow"; todayEd - 1 -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", en)) }
-        ui.header(col, "Prayer times", null, gear())
         ui.pager(col, label, "Previous day", "Next day", { day--; render() }, { day++; render() }, { day = todayEd; render() })
-        ui.subtitle(col, date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", en)) + " · " + hijriText(day) + " · " + prefs.place)
 
         val pts = PrayerCalc.allOfDay(day, prefs)
+        if (day == todayEd) {
+            // The live dial: the day ring with the sun now, and the next prayer
+            val times = PrayerCalc.dayTimes(day, prefs)
+            val salahs = (todayEd..todayEd + 1).flatMap { PrayerCalc.dayTimes(it, prefs) }.filter { it.salah }
+            val next = salahs.firstOrNull { it.at > now }
+            val dial = DayDial(this, ui.p, this).apply {
+                sunrise = times[1].at; sunset = times[5].at
+                prevSunset = PrayerCalc.dayTimes(day - 1, prefs)[5].at
+                nextSunrise = PrayerCalc.dayTimes(day + 1, prefs)[1].at
+                marks = times.filter { it.salah }.map { DayDial.Mark(it.name, it.at) }
+                nextName = next?.name ?: ""; nextAt = next?.at ?: 0L
+                contentDescription = next?.let { "Next prayer ${it.name} at ${Fmt.time(this@MainActivity, it.at)}" } ?: "Day ring"
+            }
+            col.addView(dial, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(250)))
+            if (next != null) col.addView(ui.text("Adhan ${Fmt.time(this, next.at)} · Iqama ${Fmt.time(this, next.at + prefs.iqama(next.key) * 60_000L)}",
+                Tok.LABEL, ui.p.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.px(10)) }, ui.lp())
+        }
+
+        // Every time of the day, the current period marked
         val current = if (day == todayEd) pts.lastOrNull { it.at <= now } else null
         val w = ui.colDp(listOf("Adhan", "Iqama", "12:33", "12:33 "), Tok.BODY)
         val card = ui.card(col)
         ui.tableRow(card, listOf("", "Adhan", "Iqama"), 0, Tok.BODY, header = true, col = w)
         for (p in pts) {
             val iq = if (p.salah) Fmt.time(this, p.at + prefs.iqama(p.key) * 60_000L) else ""
-            ui.tableRow(card, listOf(p.name, Fmt.time(this, p.at), iq), 0, Tok.BODY, plate = p == current, dim = !p.salah, dimFrom = 2, col = w)
+            val row = ui.tableRow(card, listOf(p.name, Fmt.time(this, p.at), iq), 0, Tok.BODY, plate = p == current, dim = !p.salah, dimFrom = 2, col = w)
+            // a gold dot before the current period, an empty slot elsewhere, so names stay aligned
+            row.addView(View(this).apply { if (p == current) background = ui.oval(ui.p.accent) },
+                0, LinearLayout.LayoutParams(ui.px(6), ui.px(6)).apply { marginEnd = ui.px(10) })
         }
         ui.accentLink(col, "Prepare for the next prayer") { sub = "prepare"; render() }
         ui.accentLink(col, "Whole month") { month = YearMonth.from(date); sub = "month"; render() }
@@ -388,7 +431,44 @@ class MainActivity : Activity(), SensorEventListener {
                 if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP; isBaselineAligned = false }; col.addView(row, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) }) }
                 // Both cards of a pair take the taller one's height
                 row!!.addView(block, ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (i % 2 == 1) marginStart = ui.px(Tok.GAP) })
-            } else col.addView(block, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) })
+            } else {
+                col.addView(block, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) })
+                if (i == 0) moonAndComingUp(col, todayEd)
+            }
+        }
+        if (wide) moonAndComingUp(col, todayEd)
+    }
+
+    /** Tonight's moon, then the next three marked dates with a countdown to each. */
+    private fun moonAndComingUp(col: LinearLayout, todayEd: Long) {
+        val h = PrayerCalc.hijri(todayEd, prefs)
+        val moon = ui.horizontal().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
+        moon.addView(MoonView(this, ui.p, h.first).apply { contentDescription = MoonView.name(h.first) }, LinearLayout.LayoutParams(ui.px(52), ui.px(52)).apply { marginEnd = ui.px(14) })
+        val mt = ui.vertical()
+        mt.addView(ui.text(MoonView.name(h.first) + " tonight", Tok.BODY, medium = true), ui.lp())
+        val toWhite = 13 - h.first
+        val sub = when {
+            toWhite > 1 -> "White days begin in $toWhite days, 13 to 15 ${PrayerCalc.HIJRI_MONTHS[h.second]}"
+            toWhite == 1 -> "White days begin tomorrow"
+            h.first in 13..15 -> "One of the white days"
+            else -> "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}"
+        }
+        mt.addView(ui.text(sub, Tok.LABEL, ui.p.muted, lines = 2).apply { setPadding(0, ui.px(3), 0, 0) }, ui.lp())
+        moon.addView(mt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(moon, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
+
+        ui.section(col, "Coming up")
+        val card = ui.card(col)
+        var found = 0
+        for (k in 1L..400L) {
+            if (found == 3) break
+            val ed = todayEd + k
+            val hd = PrayerCalc.hijri(ed, prefs)
+            val name = IslamicDates.upcoming(hd.second, hd.first) ?: continue
+            found++
+            val when_ = if (k == 1L) "Tomorrow" else "in $k days"
+            ui.navRow(card, name, when_, "${hd.first} ${PrayerCalc.HIJRI_MONTHS[hd.second]} · " +
+                LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE d MMM", en))) {}
         }
     }
 
@@ -442,7 +522,9 @@ class MainActivity : Activity(), SensorEventListener {
         val g = LocalDate.ofEpochDay(ed).dayOfMonth
         val event = IslamicDates.label(h.second, h.first) != null
         val cell = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.px(6), 0, ui.px(4)) }
-        if (ed == todayEd) cell.background = ui.round(ui.p.plate, Tok.PLATE)
+        if (ed == todayEd) cell.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(ui.p.plate); cornerRadius = ui.px(Tok.PLATE).toFloat(); setStroke(ui.px(1.5f), ui.p.accent)
+        }
         cell.addView(ui.text((if (hijriFirst) h.first else g).toString(), Tok.BODY, if (event) ui.p.accent else ui.p.text, medium = event).apply { gravity = Gravity.CENTER }, ui.lp())
         // The white-days line sits between the two numbers, clear of both
         val bar = View(this).apply { background = ui.round(ui.p.text, 1f); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 0.85f else 0f }
@@ -474,13 +556,28 @@ class MainActivity : Activity(), SensorEventListener {
         fun dArr(k: String, i: Int) = daily.optJSONArray(k)?.optDouble(i) ?: Double.NaN
 
         val hero = ui.horizontal().apply { gravity = Gravity.BOTTOM; setPadding(ui.px(4), ui.px(4), 0, ui.px(4)) }
-        hero.addView(ui.text(num(cur.optDouble("temperature_2m")) + "\u00B0", Tok.HERO))
+        hero.addView(ui.text(num(cur.optDouble("temperature_2m")) + "\u00B0", 72f).apply {
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL); letterSpacing = -0.04f })
         val side = ui.vertical().apply { setPadding(ui.px(14), 0, 0, ui.px(8)) }
         side.addView(ui.text(Weather.word(cur.optInt("weather_code")), Tok.BODY), ui.lp())
         side.addView(ui.text("H ${num(dArr("temperature_2m_max", 0))}\u00B0 · L ${num(dArr("temperature_2m_min", 0))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
         side.addView(ui.text("Feels like ${num(cur.optDouble("apparent_temperature"))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(2), 0, 0) }, ui.lp())
         hero.addView(side)
         col.addView(hero, ui.lp())
+
+        // Daylight: the sun's path today, with Dhuhr and Asr on it (worked out in the app, like the prayer times)
+        val td = PrayerCalc.today(System.currentTimeMillis())
+        val t = PrayerCalc.dayTimes(td, prefs)
+        val light = ui.vertical().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(12), ui.px(Tok.PAD), ui.px(8)) }
+        val lh = ui.horizontal()
+        lh.addView(ui.text("Daylight", Tok.LABEL, medium = true), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val dayMin = (t[5].at - t[1].at) / 60_000
+        val leftMin = ((t[5].at - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
+        lh.addView(ui.text("${dayMin / 60} h ${dayMin % 60} m" + (if (leftMin > 0) " · ${leftMin / 60} h ${leftMin % 60} m left" else ""), Tok.LABEL, ui.p.muted))
+        light.addView(lh, ui.lp())
+        light.addView(SunArc(this, ui.p, this, t[1].at, t[5].at, t[3].at, t[4].at).apply { contentDescription = "Sunrise ${Fmt.time(this@MainActivity, t[1].at)}, sunset ${Fmt.time(this@MainActivity, t[5].at)}" },
+            ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)))
+        col.addView(light, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
 
         fun clock(iso: String?): String = runCatching { java.time.LocalDateTime.parse(iso).atZone(zone).toInstant().toEpochMilli().let { Fmt.time(this, it) } }.getOrDefault("\u2013")
         val tiles = listOf(
@@ -599,17 +696,23 @@ class MainActivity : Activity(), SensorEventListener {
         val bearing = ((Math.toDegrees(atan2(sin(kLng - lng), cos(lat) * tan(kLat) - sin(lat) * cos(kLng - lng))) + 360) % 360).toFloat()
         val dist = FloatArray(1)
         Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, dist)
-        ui.subtitle(col, "${bearing.roundToInt()}\u00B0 from north · ${"%,d".format((dist[0] / 1000).roundToInt())} km to the Kaaba")
+        ui.subtitle(col, "${prefs.place} · ${bearing.roundToInt()}\u00B0 from north · ${"%,d".format((dist[0] / 1000).roundToInt())} km to the Kaaba")
         val v = QiblaView(this, ui.p, bearing)
         qibla = v
-        col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(320)).apply { topMargin = ui.px(8) })
+        col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
         val sm = getSystemService(SensorManager::class.java)
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        if (sensor == null) ui.caption(col, "This phone has no compass sensor. Use the bearing above.")
-        else {
-            sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
-            ui.caption(col, "Hold the phone flat, away from metal and magnets. If the arrow drifts, move the phone in a figure of eight.")
-        }
+        val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
+        accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
+        tip.addView(accuracyDot, LinearLayout.LayoutParams(ui.px(8), ui.px(8)).apply { topMargin = ui.px(6); marginEnd = ui.px(12) })
+        val tt = ui.vertical()
+        accuracyText = ui.text(if (sensor == null) "No compass on this phone" else "Checking the compass\u2026", Tok.BODY)
+        tt.addView(accuracyText, ui.lp())
+        tt.addView(ui.text(if (sensor == null) "Use the bearing above with a separate compass." else "Hold the phone flat, away from metal. When the gold arc closes, you are facing the Qibla. If it drifts, move the phone in a figure of eight.",
+            Tok.LABEL, ui.p.muted, lines = 4).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }, ui.lp())
+        tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
+        if (sensor != null) sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
     }
 
     private fun stopCompass() {
@@ -625,7 +728,17 @@ class MainActivity : Activity(), SensorEventListener {
         SensorManager.getOrientation(rot, ori)
         v.setHeading(((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat())
     }
-    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {
+        val (word, colour) = when (a) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "Compass accuracy good" to 0xFF7BC79A.toInt()
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Compass accuracy fair" to ui.p.accent
+            else -> "Compass needs calibrating" to 0xFFE08A6B.toInt()
+        }
+        accuracyText?.text = word
+        accuracyDot?.background = ui.oval(colour)
+    }
+    private var accuracyText: android.widget.TextView? = null
+    private var accuracyDot: View? = null
 
     // ---------------------------------------------------------------- First run
 
@@ -748,65 +861,92 @@ class RangeBar(context: Context, private val p: Palette, private val lo: Double,
     }
 }
 
-/** A compass dial that turns with the phone, with the Qibla marked on it. */
+/**
+ * The Qibla compass: a dial that turns with the phone, the Kaaba at the centre, and a gold arc from
+ * where the phone points to the Qibla. The arc shrinks as you turn and closes when you face it.
+ */
 class QiblaView(context: Context, private val p: Palette, private val bearing: Float) : View(context) {
-    private var heading = 0f
     private var shown = 0f
+    private var started = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val d = context.resources.displayMetrics.density
+    private val fs = context.resources.configuration.fontScale
 
     fun setHeading(h: Float) {
-        // Smooth, taking the short way round
+        if (!started) { shown = h; started = true }
         var diff = h - shown
         if (diff > 180) diff -= 360
         if (diff < -180) diff += 360
         shown = (shown + diff * 0.2f + 360) % 360
-        heading = h
         invalidate()
     }
 
     override fun onDraw(c: Canvas) {
-        val cx = width / 2f; val cy = height / 2f
-        val r = minOf(cx, cy) - 16 * d
-        c.save()
-        c.rotate(-shown, cx, cy)
-        paint.style = Paint.Style.FILL; paint.color = p.card
-        c.drawCircle(cx, cy, r, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = p.line
-        c.drawCircle(cx, cy, r, paint)
+        val w = width.toFloat()
+        val topText = 78 * d * fs
+        val r = minOf(w / 2f - 24 * d, (height - topText) / 2f - 18 * d)
+        val cx = w / 2f; val cy = topText + 16 * d + r
+        // turn still to make: -180..180, positive = turn right
+        var turn = bearing - shown
+        if (turn > 180) turn -= 360
+        if (turn < -180) turn += 360
+        val facing = kotlin.math.abs(turn) < 3
+
+        // instruction
+        paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER
+        paint.color = p.muted; paint.textSize = 13 * d * fs; paint.letterSpacing = 0.06f
+        c.drawText(if (!started) "QIBLA" else if (facing) "FACING THE QIBLA" else if (turn > 0) "TURN RIGHT" else "TURN LEFT", cx, 18 * d * fs, paint)
+        paint.letterSpacing = 0f
+        paint.color = p.accent; paint.textSize = 44 * d * fs; paint.isFakeBoldText = true
+        c.drawText(if (!started) "${bearing.roundToInt()}\u00B0" else if (facing) "\u2713" else "${kotlin.math.abs(turn).roundToInt()}\u00B0", cx, 66 * d * fs, paint)
+        paint.isFakeBoldText = false
+
+        // dial face
+        paint.color = p.card; c.drawCircle(cx, cy, r, paint)
+        c.save(); c.rotate(-shown, cx, cy)
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
         for (i in 0 until 72) {
-            val long = i % 18 == 0
-            paint.color = if (long) p.muted else p.line
-            paint.strokeWidth = (if (long) 2f else 1f) * d
+            val big = i % 6 == 0
+            paint.color = if (big) p.muted else dim(p.muted, 0.45f)
+            paint.strokeWidth = (if (big) 2f else 1.2f) * d
             c.save(); c.rotate(i * 5f, cx, cy)
-            c.drawLine(cx, cy - r + 6 * d, cx, cy - r + (if (long) 16 else 10) * d, paint)
+            c.drawLine(cx, cy - r + 4 * d, cx, cy - r + (if (big) 16 else 10) * d, paint)
             c.restore()
         }
-        paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER; paint.textSize = 13 * d * context.resources.configuration.fontScale
+        paint.style = Paint.Style.FILL; paint.textSize = 14 * d * fs; paint.isFakeBoldText = true
         for ((i, l) in listOf("N", "E", "S", "W").withIndex()) {
             c.save(); c.rotate(i * 90f, cx, cy)
             paint.color = if (i == 0) p.accent else p.muted
-            c.drawText(l, cx, cy - r + 32 * d, paint)
+            c.drawText(l, cx, cy - r + 36 * d, paint)
             c.restore()
         }
-        // Qibla arrow
+        paint.isFakeBoldText = false
+        // the Qibla line from the Kaaba outwards
         c.save(); c.rotate(bearing, cx, cy)
-        val facing = abs(((bearing - shown + 540) % 360) - 180) < 3
-        paint.color = p.accent
-        paint.strokeWidth = 4 * d; paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
-        c.drawLine(cx, cy, cx, cy - r + 44 * d, paint)
-        paint.style = Paint.Style.FILL
-        val tip = Path().apply {
-            moveTo(cx, cy - r + 34 * d); lineTo(cx - 10 * d, cy - r + 54 * d); lineTo(cx + 10 * d, cy - r + 54 * d); close()
+        paint.style = Paint.Style.STROKE; paint.color = p.accent; paint.strokeWidth = 4 * d
+        c.drawLine(cx, cy - 34 * d, cx, cy - r + 4 * d, paint)
+        c.restore()
+        c.restore()
+
+        // the turn still to make, along the rim from the top (where the phone points)
+        if (started && !facing) {
+            paint.style = Paint.Style.STROKE; paint.color = p.accent; paint.strokeWidth = 5 * d
+            val rr = r + 8 * d
+            c.drawArc(RectF(cx - rr, cy - rr, cx + rr, cy + rr), -90f, turn, false, paint)
         }
-        c.drawPath(tip, paint)
-        c.restore()
-        c.restore()
-        // The phone's own direction: a fixed mark at the top
-        paint.color = p.text; paint.style = Paint.Style.FILL
-        c.drawPath(Path().apply { moveTo(cx, 4 * d); lineTo(cx - 7 * d, 16 * d); lineTo(cx + 7 * d, 16 * d); close() }, paint)
-        paint.textSize = 17 * d * context.resources.configuration.fontScale
-        paint.color = if (facing) p.accent else p.text
-        c.drawText(if (facing) "Facing the Qibla" else "${bearing.roundToInt()}\u00B0", cx, cy + 6 * d, paint)
+        // phone direction marker
+        paint.style = Paint.Style.FILL; paint.color = p.text
+        c.drawPath(Path().apply { moveTo(cx - 8 * d, cy - r - 22 * d); lineTo(cx + 8 * d, cy - r - 22 * d); lineTo(cx, cy - r - 10 * d); close() }, paint)
+
+        // the Kaaba at the centre
+        val k = 17 * d
+        val cube = Path().apply { moveTo(cx, cy - k); lineTo(cx + k, cy - k * 0.55f); lineTo(cx + k, cy + k * 0.6f); lineTo(cx, cy + k); lineTo(cx - k, cy + k * 0.6f); lineTo(cx - k, cy - k * 0.55f); close() }
+        paint.color = p.bg; c.drawPath(cube, paint)
+        paint.style = Paint.Style.STROKE; paint.color = p.accent; paint.strokeWidth = 2 * d; paint.strokeJoin = Paint.Join.ROUND
+        c.drawPath(cube, paint)
+        c.drawPath(Path().apply { moveTo(cx - k, cy - k * 0.55f); lineTo(cx, cy - k * 0.1f); lineTo(cx + k, cy - k * 0.55f); moveTo(cx, cy - k * 0.1f); lineTo(cx, cy + k) }, paint)
+        paint.style = Paint.Style.FILL
     }
+
+    private fun dim(c: Int, a: Float) = android.graphics.Color.argb((255 * a).toInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
 }

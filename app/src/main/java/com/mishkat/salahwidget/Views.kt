@@ -1,0 +1,226 @@
+package com.mishkat.salahwidget
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.View
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Arabic forms for the Hijri date: Arabic-Indic digits and the month names. */
+object Arabic {
+    val MONTHS = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+        "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة")
+    fun digits(n: Int): String = n.toString().map { if (it in '0'..'9') ('\u0660' + (it - '0')) else it }.joinToString("")
+    fun hijri(h: Triple<Int, Int, Int>) = "${digits(h.first)} ${MONTHS[h.second]} ${digits(h.third)}"
+}
+
+private fun dim(c: Int, a: Float) = Color.argb((255 * a).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+
+/** Bottom-tab icons, drawn as lines in a 24-unit square so they follow the theme's colours. */
+class TabIcon(context: Context, private val kind: String, var color: Int) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    override fun onDraw(c: Canvas) {
+        val s = width / 24f
+        c.save(); c.scale(s, s)
+        p.color = color; p.strokeWidth = 1.8f; p.style = Paint.Style.STROKE
+        when (kind) {
+            "prayers" -> { c.drawCircle(12f, 13f, 7f, p); c.drawLine(3f, 13f, 21f, 13f, p); c.drawLine(12f, 13f, 16f, 8f, p) }
+            "calendar" -> { c.drawRoundRect(RectF(4f, 5f, 20f, 20f), 3f, 3f, p); c.drawLine(4f, 10f, 20f, 10f, p); c.drawLine(9f, 3f, 9f, 7f, p); c.drawLine(15f, 3f, 15f, 7f, p) }
+            "weather" -> {
+                c.drawCircle(9f, 10f, 4f, p)
+                val cloud = Path().apply { moveTo(8f, 19f); lineTo(17f, 19f); cubicTo(21.6f, 19f, 21.6f, 12f, 17f, 12f); cubicTo(15.8f, 8.6f, 9.6f, 9f, 7.5f, 13.5f); cubicTo(4.6f, 13.6f, 4.8f, 19f, 8f, 19f); close() }
+                c.drawPath(cloud, p)
+            }
+            else -> {
+                c.drawCircle(12f, 12f, 8.5f, p)
+                p.style = Paint.Style.FILL
+                c.drawPath(Path().apply { moveTo(12f, 6f); lineTo(14.5f, 12.5f); lineTo(12f, 18f); lineTo(9.5f, 12.5f); close() }, p)
+            }
+        }
+        c.restore()
+    }
+}
+
+/**
+ * The day ring from the logo, live: the horizon across the middle, the day above and the night below.
+ * The lit arc runs from sunrise to the sun's position now; the five prayers sit where they fall,
+ * gold once passed. The lower half carries the next prayer and a countdown to it.
+ */
+class DayDial(context: Context, private val p: Palette, private val ctx: Context) : View(context) {
+    data class Mark(val name: String, val at: Long)
+    var sunrise = 0L; var sunset = 0L; var prevSunset = 0L; var nextSunrise = 0L
+    var marks: List<Mark> = emptyList()
+    var nextName = ""; var nextAt = 0L
+    private val d = resources.displayMetrics.density
+    private val fs = resources.configuration.fontScale
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ticker = object : Runnable { override fun run() { invalidate(); postDelayed(this, 1000) } }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); post(ticker) }
+    override fun onDetachedFromWindow() { removeCallbacks(ticker); super.onDetachedFromWindow() }
+
+    /** Sunrise at 180°, sunset at 0°, the night continuing below from 0° to -180°. */
+    private fun angle(t: Long): Double = when {
+        t in sunrise..sunset -> 180.0 - (t - sunrise).toDouble() / (sunset - sunrise) * 180.0
+        t > sunset -> -((t - sunset).toDouble() / max(1L, nextSunrise - sunset) * 180.0)
+        else -> 180.0 + (sunrise - t).toDouble() / max(1L, sunrise - prevSunset) * 180.0
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val r = min(w * 0.27f, h * 0.40f)
+        val cx = w / 2f; val cy = r + 22 * d
+        fun pt(a: Double, rr: Float = r) = Pair(cx + rr * cos(Math.toRadians(a)).toFloat(), cy - rr * sin(Math.toRadians(a)).toFloat())
+        val now = System.currentTimeMillis()
+
+        line.color = p.line.let { if (p.light) dim(p.muted, 0.5f) else ringColour() }
+        line.strokeWidth = 2 * d
+        c.drawLine(cx - r - 34 * d, cy, cx + r + 34 * d, cy, line)
+        line.strokeWidth = 2.5f * d
+        c.drawCircle(cx, cy, r, line)
+
+        // lit arc: sunrise to the sun now (or the whole day, once the sun has set)
+        val nowA = angle(now)
+        val litTo = when { now < sunrise -> 180.0; now > sunset -> 0.0; else -> nowA }
+        line.color = p.accent; line.strokeWidth = 5 * d
+        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        if (litTo < 180.0) c.drawArc(oval, 180f, (180.0 - litTo).toFloat(), false, line)
+
+        // the five, with labels outside the ring (Maghrib, on the horizon, is labelled inside)
+        txt.textSize = 12 * d * fs
+        for (m in marks) {
+            val a = angle(m.at)
+            val (x, y) = pt(a)
+            val past = m.at <= now
+            fill.color = p.bg; c.drawCircle(x, y, 7 * d, fill)
+            fill.color = if (past) p.accent else dim(p.muted, 0.75f); c.drawCircle(x, y, 5 * d, fill)
+            val label = m.name + " " + Fmt.time(ctx, m.at)
+            txt.color = if (past) p.text else p.muted
+            txt.isFakeBoldText = false
+            val tw = txt.measureText(label)
+            val cosA = cos(Math.toRadians(a)); val sinA = sin(Math.toRadians(a))
+            var lx: Float; var ly: Float
+            when {
+                abs(sinA) < 0.2 && cosA > 0 -> { lx = x - 8 * d - tw; ly = y - 9 * d }          // Maghrib: inside, above the line
+                abs(sinA) < 0.2 && cosA < 0 -> { lx = x + 8 * d; ly = y - 9 * d }               // sunrise side: inside
+                cosA > 0.3 -> { lx = x + 10 * d; ly = y + 4 * d }
+                cosA < -0.3 -> { lx = x - 10 * d - tw; ly = y + 4 * d }
+                else -> { lx = x - tw / 2; ly = if (sinA > 0) y - 12 * d else y + 18 * d }
+            }
+            lx = lx.coerceIn(2 * d, w - tw - 2 * d)
+            c.drawText(label, lx, ly, txt)
+        }
+
+        // the sun (by day) or a small marker on the night arc
+        val (sx, sy) = pt(nowA)
+        if (now in sunrise..sunset) {
+            fill.color = dim(p.accent, 0.22f); c.drawCircle(sx, sy, 16 * d, fill)
+            fill.color = p.accent; c.drawCircle(sx, sy, 10 * d, fill)
+        } else {
+            fill.color = p.bg; c.drawCircle(sx, sy, 8 * d, fill)
+            fill.color = p.text; c.drawCircle(sx, sy, 5 * d, fill)
+        }
+
+        // next prayer and countdown in the lower half
+        if (nextAt > now) {
+            txt.textAlign = Paint.Align.CENTER
+            txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
+            c.drawText("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
+            txt.letterSpacing = 0f
+            txt.color = p.text; txt.textSize = 32 * d * fs; txt.isFakeBoldText = true
+            val left = (nextAt - now) / 1000
+            val cd = if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d".format(left / 60, left % 60)
+            c.drawText(cd, cx, cy + 22 * d * fs + 36 * d * fs, txt)
+            txt.isFakeBoldText = false; txt.textAlign = Paint.Align.LEFT
+        }
+    }
+
+    private fun ringColour(): Int {
+        // a step lighter than the card, as in the icon's ring
+        val c = p.card
+        fun up(v: Int) = (v + (255 - v) * 0.22f).roundToInt().coerceAtMost(255)
+        return Color.rgb(up(Color.red(c)), up(Color.green(c)), up(Color.blue(c)))
+    }
+}
+
+/** Sunrise-to-sunset arc for the weather page, with Dhuhr and Asr on it and the sun now. */
+class SunArc(context: Context, private val p: Palette, private val ctx: Context,
+             private val rise: Long, private val set: Long, private val dhuhr: Long, private val asr: Long) : View(context) {
+    private val d = resources.displayMetrics.density
+    private val fs = resources.configuration.fontScale
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val bottomText = 20 * d * fs
+        val r = min(w * 0.30f, h - bottomText - 16 * d)
+        val cx = w / 2f; val cy = h - bottomText - 4 * d
+        fun ang(t: Long) = 180.0 - ((t - rise).toDouble() / (set - rise)).coerceIn(0.0, 1.0) * 180.0
+        fun pt(a: Double) = Pair(cx + r * cos(Math.toRadians(a)).toFloat(), cy - r * sin(Math.toRadians(a)).toFloat())
+        val now = System.currentTimeMillis()
+        line.color = dim(p.muted, 0.45f); line.strokeWidth = 2 * d
+        c.drawLine(cx - r - 30 * d, cy, cx + r + 30 * d, cy, line)
+        line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(2 * d, 6 * d), 0f)
+        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        c.drawArc(oval, 180f, 180f, false, line)
+        line.pathEffect = null
+        val nowA = ang(now)
+        if (now > rise) { line.color = p.accent; line.strokeWidth = 4 * d; c.drawArc(oval, 180f, (180 - nowA).toFloat(), false, line) }
+        txt.textSize = 11 * d * fs
+        for ((name, t) in listOf("Dhuhr" to dhuhr, "Asr" to asr)) {
+            val (x, y) = pt(ang(t))
+            fill.color = p.card; c.drawCircle(x, y, 6 * d, fill)
+            fill.color = if (t <= now) p.accent else dim(p.muted, 0.75f); c.drawCircle(x, y, 4 * d, fill)
+            txt.color = p.muted
+            val tw = txt.measureText(name)
+            if (x < cx) c.drawText(name, x - 10 * d - tw, y - 4 * d, txt) else c.drawText(name, x + 10 * d, y - 4 * d, txt)
+        }
+        if (now in rise..set) { val (sx, sy) = pt(nowA); fill.color = p.accent; c.drawCircle(sx, sy, 9 * d, fill) }
+        txt.textSize = 12 * d * fs; txt.color = p.muted; txt.textAlign = Paint.Align.CENTER
+        c.drawText("Sunrise " + Fmt.time(ctx, rise), cx - r, h - 4 * d, txt)
+        c.drawText("Sunset " + Fmt.time(ctx, set), cx + r, h - 4 * d, txt)
+        txt.textAlign = Paint.Align.LEFT
+    }
+}
+
+/** The moon's phase for a Hijri day: lit part on the right while waxing, on the left while waning. */
+class MoonView(context: Context, private val p: Palette, private val hijriDay: Int) : View(context) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val r = min(width, height) / 2f - 2
+        val cx = width / 2f; val cy = height / 2f
+        fill.color = p.line; c.drawCircle(cx, cy, r, fill)
+        val age = ((hijriDay - 1) + 0.5) / 29.53                       // 0 new, 0.5 full
+        val waxing = age < 0.5
+        val k = cos(age * 2 * Math.PI).toFloat()                       // terminator: 1 new, -1 full
+        val path = Path()
+        // the bright limb: a half circle on the lit side
+        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        path.arcTo(oval, -90f, if (waxing) 180f else -180f)
+        // the terminator: a half ellipse back to the top
+        val tw = abs(k) * r
+        val tOval = RectF(cx - tw, cy - r, cx + tw, cy + r)
+        // crescent: the terminator bows towards the lit limb; gibbous: away from it
+        val gibbous = k < 0
+        path.arcTo(tOval, 90f, if (waxing xor gibbous) -180f else 180f)
+        path.close()
+        fill.color = p.accent; c.drawPath(path, fill)
+    }
+    companion object {
+        fun name(day: Int): String = when (day) {
+            in 1..2 -> "New moon"; in 3..6 -> "Waxing crescent"; in 7..8 -> "First quarter"; in 9..13 -> "Waxing gibbous"
+            in 14..16 -> "Full moon"; in 17..20 -> "Waning gibbous"; in 21..23 -> "Last quarter"; else -> "Waning crescent"
+        }
+    }
+}

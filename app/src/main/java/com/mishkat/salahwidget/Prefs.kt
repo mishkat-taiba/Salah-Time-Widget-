@@ -58,7 +58,7 @@ const val ISHA_WHITE = "WHITE"
 const val RED_TWILIGHT_ANGLE = 15.0
 const val WHITE_TWILIGHT_ANGLE = 18.0
 
-val THEME_NAMES = listOf("Classic", "Madinah green", "Desert night", "Paper")
+val THEME_NAMES = listOf("Night navy", "Classic", "Madinah green", "Desert night", "Paper")
 val MODEL_NAMES = listOf("Best match", "ECMWF", "GFS", "ICON")
 val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
@@ -228,8 +228,9 @@ class Prefs(context: Context) {
     fun is24(context: Context): Boolean = when (timeFormat) { 1 -> false; 2 -> true; else -> android.text.format.DateFormat.is24HourFormat(context) }
 
     var theme: Int
-        get() = p.getInt("theme", 0).coerceIn(0, THEME_NAMES.size - 1)
-        set(v) = p.edit().putInt("theme", v).apply()
+        // "theme2": Night navy became the default and the first theme, so earlier choices start fresh
+        get() = p.getInt("theme2", 0).coerceIn(0, THEME_NAMES.size - 1)
+        set(v) = p.edit().putInt("theme2", v).apply()
 
     var forecastModel: Int
         get() = p.getInt("model", 0).coerceIn(0, MODEL_KEYS.size - 1)

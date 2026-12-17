@@ -15,10 +15,25 @@ object IslamicDates {
     fun label(month: Int, day: Int): String? = when {
         month == 0 && day == 1 -> "Islamic New Year"
         month == 0 && day == 10 -> "Ashura"
+        month == 6 && day == 27 -> "Isra and Mi'raj"
+        month == 7 && day == 15 -> "Laylat al-Bara'ah"
         month == 8 && day == 1 -> "Ramadan begins"
         month == 8 && day in listOf(21, 23, 25, 27, 29) -> "Odd night of the last ten (evening before)"
         month == 9 && day == 1 -> "Eid al-Fitr"
         month == 11 && day in 1..8 -> "First ten days of Dhu al-Hijjah"
+        month == 11 && day == 9 -> "Day of Arafah"
+        month == 11 && day == 10 -> "Eid al-Adha"
+        else -> null
+    }
+
+    /** The dates the Coming up list counts down to. */
+    fun upcoming(month: Int, day: Int): String? = when {
+        month == 0 && day == 1 -> "Islamic New Year"
+        month == 0 && day == 10 -> "Ashura"
+        month == 6 && day == 27 -> "Isra and Mi'raj"
+        month == 7 && day == 15 -> "Laylat al-Bara'ah"
+        month == 8 && day == 1 -> "Ramadan begins"
+        month == 9 && day == 1 -> "Eid al-Fitr"
         month == 11 && day == 9 -> "Day of Arafah"
         month == 11 && day == 10 -> "Eid al-Adha"
         else -> null
@@ -30,6 +45,8 @@ object IslamicDates {
     /** Short lines for a month's key, under its grid. */
     fun legend(month: Int): List<String> = when (month) {
         0 -> listOf("1 · Islamic New Year", "10 · Ashura")
+        6 -> listOf("27 · Isra and Mi'raj")
+        7 -> listOf("15 · Laylat al-Bara'ah")
         8 -> listOf("1 · Ramadan begins", "21, 23, 25, 27, 29 · Odd nights (the evening before)")
         9 -> listOf("1 · Eid al-Fitr")
         11 -> listOf("1–10 · First ten days", "9 · Day of Arafah", "10 · Eid al-Adha")

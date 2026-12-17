@@ -166,7 +166,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
             v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
             // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
-            val panelColor = if (prefs.theme == 1 || prefs.theme == 2) palette(prefs.theme).card else 0xFF1E1F23.toInt()
+            val panelColor = if (prefs.theme == 0 || prefs.theme == 2 || prefs.theme == 3) palette(prefs.theme).card else 0xFF1E1F23.toInt()
             v.setInt(R.id.root, "setBackgroundResource", if (prefs.background == 1) R.drawable.bg_tint else 0)
 
             // Clock: smaller when the widget is short
