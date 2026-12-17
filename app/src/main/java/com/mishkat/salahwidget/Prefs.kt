@@ -291,8 +291,9 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         set(v) = p.edit().putInt(wk("timeline"), v).apply()
     /** Clock: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 M, 1 L, 2 XL under "clock". */
     var clockSize: Int
-        get() = (if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else when (p.getInt("clock", 1)) { 2 -> 1; else -> 0 }).coerceIn(0, 2)
-        set(v) = p.edit().putInt(wk("clock2"), v).apply()
+        // S, M, L with M as the default; a choice made before keeps (XL becomes L)
+        get() = (if (p.contains(rk("clock3"))) p.getInt(rk("clock3"), 1) else if (p.contains(rk("clock2"))) p.getInt(rk("clock2"), 1) else 1).coerceIn(0, 2)
+        set(v) = p.edit().putInt(wk("clock3"), v.coerceIn(0, 2)).apply()
     /** Text: 0 S, 1 M, 2 L, 3 XL. Earlier versions kept 0 S, 1 M, 2 L under "text". */
     var textSize: Int
         // Small, Medium (default), Large
