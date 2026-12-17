@@ -293,7 +293,8 @@ open class SettingsActivity : Activity() {
                 else ui.navRow(c2, "Bottom", sections[bottomOpts[0]]) {}
             }
             Kind.ONE -> ui.dropRow(c2, "Shows", sections.drop(1), prefs.oneShows - 1) { prefs.oneShows = it + 1; render() }
-            Kind.RING -> ui.dropRow(c2, "Counts to", listOf("Next prayer", "Sunrise", "Duha", "Last third", "Iftar or suhoor"), prefs.ringTarget) { prefs.ringTarget = it; render() }
+            Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Any time", "Fast"), prefs.ringTarget,
+                info = "Prayer: the next of the five prayers. Any time: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
             Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
             Kind.MONTH -> ui.navRow(c2, "Shows", "This Hijri month") {}
         }

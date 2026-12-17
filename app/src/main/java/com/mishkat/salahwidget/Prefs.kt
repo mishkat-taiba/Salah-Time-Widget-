@@ -402,10 +402,10 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var oneShows: Int
         get() = p.getInt(rk("one_shows"), 2).coerceIn(1, 2)
         set(v) = p.edit().putInt(wk("one_shows"), v).apply()
-    /** 1x1 ring counts to: 0 next prayer, 1 sunrise, 2 Duha, 3 last third, 4 iftar or suhoor. */
+    /** 1x1 ring counts to: 0 the next prayer, 1 the next time of any kind, 2 iftar or suhoor. */
     var ringTarget: Int
-        get() = p.getInt(rk("ring_target"), 0).coerceIn(0, 4)
-        set(v) = p.edit().putInt(wk("ring_target"), v).apply()
+        get() = p.getInt(rk("ring_target2"), when (p.getInt(rk("ring_target"), 0)) { 0 -> 0; 4 -> 2; else -> 1 }).coerceIn(0, 2)
+        set(v) = p.edit().putInt(wk("ring_target2"), v).apply()
     /** 1x1 Hijri date in Arabic. */
     var hijriArabic: Boolean
         get() = p.getBoolean(rk("hijri_ar"), false)

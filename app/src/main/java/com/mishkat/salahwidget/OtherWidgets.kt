@@ -30,7 +30,10 @@ object OtherWidgets {
         val ink = if (prefs.bgOpacity < CLEAR) WidgetLook.onWall(themeIdx, SalahWidgetProvider.lightWallpaper(context)) else theme
         val r = Renderer(density, 1f, "sans-serif", context.resources.configuration.fontScale, ink)
         if (prefs.bgOpacity > 0) {
-            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(wDp, hDp, prefs.bgOpacity))
+            // a 1x1 is drawn square, centred in its cell, however tall the cell is
+            val square = layout == R.layout.widget_ring || layout == R.layout.widget_hijri
+            val bw = if (square) minOf(wDp, hDp) else wDp; val bh = if (square) minOf(wDp, hDp) else hDp
+            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(bw, bh, prefs.bgOpacity))
             v.setViewVisibility(R.id.bg_img, View.VISIBLE)
         } else v.setViewVisibility(R.id.bg_img, View.GONE)
         return Base(v, wDp, hDp, density, theme, ink, r)
@@ -47,13 +50,11 @@ object OtherWidgets {
         val d = PrayerCalc.today(now)
         fun pts(): List<Point> = (d - 1..d + 1).flatMap { PrayerCalc.dayTimes(it, prefs) + PrayerCalc.nightTimes(it, prefs) + listOfNotNull(PrayerCalc.maghribEnds(it, prefs)) }
             .sortedBy { it.at }
-        fun nextOf(key: String) = pts().first { it.key == key && it.at > now }
         fun lastBefore() = pts().last { it.at <= now }.at
         return when (prefs.ringTarget) {
-            1 -> Span(lastBefore(), nextOf("sunrise").at, "Sunrise", false)
-            2 -> Span(lastBefore(), nextOf("duha").at, "Duha", false)
-            3 -> Span(lastBefore(), nextOf("lastthird").at, "Last third", false)
-            4 -> {
+            // the next time of any kind: a prayer, sunrise, Duha, the end of Maghrib, midnight, the last third
+            1 -> pts().first { it.at > now }.let { n -> Span(lastBefore(), n.at, when (n.key) { "maghribend" -> "Shafaq"; "lastthird" -> "Last third"; else -> n.name }, false) }
+            2 -> {
                 val today = PrayerCalc.dayTimes(d, prefs)
                 when {
                     now < today[0].at -> Span(PrayerCalc.dayTimes(d - 1, prefs)[5].at, today[0].at, "Suhoor", false)

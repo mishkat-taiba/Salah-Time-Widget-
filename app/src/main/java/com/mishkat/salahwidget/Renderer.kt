@@ -252,11 +252,15 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val ground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(a, Color.red(look.tint), Color.green(look.tint), Color.blue(look.tint)) }
         val radius = 24f * k
         c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, ground)
+        // stars stay inside the box, its rounded corners included
+        c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW) })
         if (!look.light) {
             // the same stars every time: a fixed seed, thinning out away from the top right corner
             val rnd = java.util.Random(1448)
             val star = Paint(Paint.ANTI_ALIAS_FLAG)
-            repeat(46) {
+            // fewer stars on a small widget, so a 1x1 is not crowded
+            val count = (46 * (wDp * hDp) / (360f * 400f)).toInt().coerceIn(8, 46)
+            repeat(count) {
                 val fx = 1f - Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.75f
                 val fy = Math.pow(rnd.nextDouble(), 1.8).toFloat() * 0.6f
                 val x = fx * w; val y = fy * h

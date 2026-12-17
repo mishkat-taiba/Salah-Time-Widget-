@@ -12,5 +12,5 @@
     android:previewImage="@drawable/preview_full"
     android:description="@string/desc_full"
     android:configure="com.mishkat.salahwidget.WidgetConfigActivity"
-    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />
