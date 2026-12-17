@@ -221,7 +221,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.wx_box, tab(12, "weather"))
             v.setOnClickPendingIntent(R.id.strip_img, tab(13, "prayers"))
             v.setOnClickPendingIntent(R.id.strip_img_b, tab(13, "prayers"))
-            v.setOnClickPendingIntent(R.id.panel, tab(14, "prayers"))
+            v.setOnClickPendingIntent(R.id.panel, tab(14, "prepare")) // the next prayer: open "Prepare for the next prayer"
             v.setOnClickPendingIntent(R.id.fast_box, tab(15, "prayers"))
             // Panels follow the app's theme; the light Paper theme keeps dark panels so the white text stays readable
             val panelColor = barLook.panel
