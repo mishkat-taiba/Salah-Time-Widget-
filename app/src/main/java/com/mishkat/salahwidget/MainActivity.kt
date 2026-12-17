@@ -181,8 +181,8 @@ class MainActivity : Activity(), SensorEventListener {
         // Header: the mark and the name, then settings
         val head = ui.horizontal().apply { minimumHeight = ui.px(56) }
         head.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LinearLayout.LayoutParams(ui.px(44), ui.px(44)).apply { marginStart = -ui.px(10) })
-        head.addView(ui.text("Mawqut", 18f, medium = true), ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            LinearLayout.LayoutParams(ui.px(64), ui.px(64)).apply { marginStart = -ui.px(14); marginEnd = -ui.px(4) })
+        head.addView(ui.text("Mawqut", 24f, medium = true).apply { letterSpacing = -0.01f }, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(gear())
         col.addView(head, ui.lp())
 
@@ -413,7 +413,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui.pager(col, if (calOffset == 0) "This month" else "Back to this month", "Previous month", "Next month",
             { calOffset--; render() }, { calOffset++; render() }, { calOffset = 0; render() })
         val wide = resources.configuration.screenWidthDp >= 600
-        val count = if (wide) 4 else 2
+        val count = if (wide) 2 else 1
         val todayEd = PrayerCalc.today(System.currentTimeMillis())
         val months = ArrayList<List<Long>>()
         if (prefs.calendarHijriFirst) {
@@ -433,30 +433,14 @@ class MainActivity : Activity(), SensorEventListener {
                 row!!.addView(block, ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (i % 2 == 1) marginStart = ui.px(Tok.GAP) })
             } else {
                 col.addView(block, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) })
-                if (i == 0) moonAndComingUp(col, todayEd)
+                if (i == 0) comingUp(col, todayEd)
             }
         }
-        if (wide) moonAndComingUp(col, todayEd)
+        if (wide) comingUp(col, todayEd)
     }
 
-    /** Tonight's moon, then the next three marked dates with a countdown to each. */
-    private fun moonAndComingUp(col: LinearLayout, todayEd: Long) {
-        val h = PrayerCalc.hijri(todayEd, prefs)
-        val moon = ui.horizontal().apply { background = ui.round(ui.p.card, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
-        moon.addView(MoonView(this, ui.p, h.first).apply { contentDescription = MoonView.name(h.first) }, LinearLayout.LayoutParams(ui.px(52), ui.px(52)).apply { marginEnd = ui.px(14) })
-        val mt = ui.vertical()
-        mt.addView(ui.text(MoonView.name(h.first) + " tonight", Tok.BODY, medium = true), ui.lp())
-        val toWhite = 13 - h.first
-        val sub = when {
-            toWhite > 1 -> "White days begin in $toWhite days, 13 to 15 ${PrayerCalc.HIJRI_MONTHS[h.second]}"
-            toWhite == 1 -> "White days begin tomorrow"
-            h.first in 13..15 -> "One of the white days"
-            else -> "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}"
-        }
-        mt.addView(ui.text(sub, Tok.LABEL, ui.p.muted, lines = 2).apply { setPadding(0, ui.px(3), 0, 0) }, ui.lp())
-        moon.addView(mt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(moon, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
-
+    /** The next three marked dates, with a countdown to each. */
+    private fun comingUp(col: LinearLayout, todayEd: Long) {
         ui.section(col, "Coming up")
         val card = ui.card(col)
         var found = 0

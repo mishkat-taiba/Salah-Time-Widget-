@@ -100,14 +100,25 @@ class Ui(val a: Activity) {
     }
 
     /** Round button: arrows, gear, back. Always 40, always the same colour. */
-    fun roundButton(label: String, desc: String, onClick: () -> Unit) = TextView(a).apply {
-        text = label; textSize = 17f; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
-        background = oval(p.ctrl); contentDescription = desc
-        layoutParams = LinearLayout.LayoutParams(px(Tok.BUTTON), px(Tok.BUTTON)).apply { marginStart = px(8) }
-        setOnClickListener { onClick() }
+    /**
+     * Round button: back, arrows, refresh, swap and settings. Always 40, always the same colour,
+     * and the symbol drawn as a line icon in the same style as the tab icons.
+     */
+    fun roundButton(label: String, desc: String, onClick: () -> Unit): View {
+        val kind = when (label) { "\u2039" -> "back"; "\u203A" -> "next"; "\u21BB" -> "refresh"; "\u21C5" -> "swap"; "\u2699\uFE0E" -> "gear"; else -> null }
+        val v: View = if (kind == null) TextView(a).apply {
+            text = label; textSize = 17f; gravity = Gravity.CENTER; setTextColor(p.text); includeFontPadding = false
+        } else android.widget.FrameLayout(a).apply {
+            addView(TabIcon(a, kind, p.text), android.widget.FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+        }
+        return v.apply {
+            background = oval(p.ctrl); contentDescription = desc
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(px(Tok.BUTTON), px(Tok.BUTTON)).apply { marginStart = px(8) }
+            setOnClickListener { onClick() }
+        }
     }
 
-    /** "⚙" drawn as text, forced to plain (not emoji) style. */
     fun gear(onClick: () -> Unit) = roundButton("\u2699\uFE0E", "Settings", onClick)
 
     /** Screen header: optional back button, title, then actions on the right. Always 56 tall. */

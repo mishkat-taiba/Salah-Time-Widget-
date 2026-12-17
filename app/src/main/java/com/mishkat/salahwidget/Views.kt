@@ -39,6 +39,23 @@ class TabIcon(context: Context, private val kind: String, var color: Int) : View
                 val cloud = Path().apply { moveTo(8f, 19f); lineTo(17f, 19f); cubicTo(21.6f, 19f, 21.6f, 12f, 17f, 12f); cubicTo(15.8f, 8.6f, 9.6f, 9f, 7.5f, 13.5f); cubicTo(4.6f, 13.6f, 4.8f, 19f, 8f, 19f); close() }
                 c.drawPath(cloud, p)
             }
+            "gear" -> {
+                c.drawCircle(12f, 12f, 3.2f, p)
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0)
+                    c.drawLine(12f + 6.4f * cos(a).toFloat(), 12f + 6.4f * sin(a).toFloat(), 12f + 9.2f * cos(a).toFloat(), 12f + 9.2f * sin(a).toFloat(), p)
+                }
+            }
+            "back" -> c.drawPath(Path().apply { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }, p)
+            "next" -> c.drawPath(Path().apply { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }, p)
+            "refresh" -> {
+                c.drawArc(RectF(5f, 5f, 19f, 19f), -30f, 300f, false, p)
+                c.drawPath(Path().apply { moveTo(19.5f, 3.5f); lineTo(19.5f, 8f); lineTo(15f, 8f) }, p)
+            }
+            "swap" -> {
+                c.drawPath(Path().apply { moveTo(8f, 19f); lineTo(8f, 5f); moveTo(4.5f, 8.5f); lineTo(8f, 5f); lineTo(11.5f, 8.5f) }, p)
+                c.drawPath(Path().apply { moveTo(16f, 5f); lineTo(16f, 19f); moveTo(12.5f, 15.5f); lineTo(16f, 19f); lineTo(19.5f, 15.5f) }, p)
+            }
             else -> {
                 c.drawCircle(12f, 12f, 8.5f, p)
                 p.style = Paint.Style.FILL
