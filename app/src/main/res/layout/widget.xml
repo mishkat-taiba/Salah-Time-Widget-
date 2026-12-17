@@ -38,33 +38,76 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-    <!-- Time on the left, weather on the right -->
+    <!-- Left: the clock with the date under it. Right: the weather in four short lines.
+         Both columns sit on one bottom line, so the weather never goes below the date. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="top"
+        android:gravity="bottom"
         android:orientation="horizontal">
 
-        <TextClock
-            android:id="@+id/clock"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:format12Hour="h:mm"
-            android:format24Hour="H:mm"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:shadowColor="#66000000"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:textColor="#FFFFFF"
-            android:textSize="64sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextClock
+                android:id="@+id/clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="h:mm"
+                android:format24Hour="H:mm"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
+                android:textColor="#FFFFFF"
+                android:textSize="64sp"
+                android:textStyle="bold" />
+
+            <!-- The small Mawqut mark (opens this widget's settings), then both dates -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/logo"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="-7dp"
+                    android:layout_marginTop="-7dp"
+                    android:layout_marginBottom="-7dp"
+                    android:contentDescription="Widget settings"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_notify" />
+
+                <TextView
+                    android:id="@+id/date"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:shadowColor="#66000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="4"
+                    android:textColor="#EEFFFFFF"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/wx_box"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
             android:gravity="end"
             android:orientation="vertical">
 
@@ -96,27 +139,19 @@
             <TextView
                 android:id="@+id/wx_cond"
                 style="@style/WxLine"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:id="@+id/wx_hl"
+                style="@style/WxLine"
                 android:layout_marginTop="2dp" />
 
             <TextView
                 android:id="@+id/wx_place"
-                style="@style/WxLine" />
+                style="@style/WxLine"
+                android:layout_marginTop="2dp" />
         </LinearLayout>
     </LinearLayout>
-
-    <!-- Both dates on one line, full width -->
-    <TextView
-        android:id="@+id/date"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="4"
-        android:textColor="#EEFFFFFF"
-        android:textSize="15sp" />
 
     </LinearLayout>
     </FrameLayout>

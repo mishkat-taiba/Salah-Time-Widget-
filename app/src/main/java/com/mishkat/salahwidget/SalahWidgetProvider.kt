@@ -212,6 +212,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 1000 + id,
                 Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            v.setOnClickPendingIntent(R.id.logo, PendingIntent.getActivity(context, 3000 + id,
+                Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             val clockApp = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             v.setOnClickPendingIntent(R.id.clock, PendingIntent.getActivity(context, 10, clockApp, PendingIntent.FLAG_IMMUTABLE))
             v.setOnClickPendingIntent(R.id.date, tab(11, "calendar"))
@@ -236,43 +239,50 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setInt(R.id.top_bg, "setColorFilter", look.panel)
             // Text of the top section in its ink
             for (t in intArrayOf(R.id.clock, R.id.wx_temp)) v.setTextColor(t, topLook.ink)
-            for (t in intArrayOf(R.id.date, R.id.wx_cond, R.id.wx_place)) v.setTextColor(t, topLook.inkSoft)
+            for (t in intArrayOf(R.id.date, R.id.wx_cond, R.id.wx_hl, R.id.wx_place)) v.setTextColor(t, topLook.inkSoft)
+            v.setInt(R.id.logo, "setColorFilter", topLook.fill)
             v.setInt(R.id.top_bg, "setImageAlpha", (prefs.topOpacity * 255 / 100).coerceIn(0, 255))
             val tp = if (prefs.topOpacity > 0) (12 * density).toInt() else 0
             v.setViewPadding(R.id.top, tp, if (tp > 0) (8 * density).toInt() else 0, tp, if (tp > 0) (10 * density).toInt() else 0)
 
-            // Clock: smaller when the widget is short
-            val clockRoom = r.clockFitSp(wDp - 24 - 125 * fit) // measured, leaving room for the weather
-            val clockSp = minOf(prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f), clockRoom)
-            v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
-
             // Dates
             val day = today
-            val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
+            val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
             val hj = runCatching { PrayerCalc.hijri(day, prefs) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
             v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
-            // Weather
+            // Weather: four short lines (icon and temperature, condition, high and low, place)
             val w = Weather.saved(prefs)
+            val wxLines: List<String>
             if (w != null) {
                 v.setViewVisibility(R.id.wx_icon, View.VISIBLE)
                 v.setImageViewBitmap(R.id.wx_icon, rTop.weatherIcon(w.code, w.day))
                 v.setTextViewText(R.id.wx_temp, "${w.temp.roundToInt()}°")
-                v.setTextViewText(R.id.wx_cond, "${Weather.word(w.code)} · H ${w.hi.roundToInt()}° L ${w.lo.roundToInt()}°")
+                wxLines = listOf(Weather.word(w.code), "H ${w.hi.roundToInt()}°  L ${w.lo.roundToInt()}°", prefs.place)
+                v.setViewVisibility(R.id.wx_hl, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.wx_icon, View.GONE)
                 v.setTextViewText(R.id.wx_temp, "")
-                v.setTextViewText(R.id.wx_cond, "Weather loading")
+                wxLines = listOf("Weather loading", "", prefs.place)
+                v.setViewVisibility(R.id.wx_hl, View.GONE)
             }
-            v.setTextViewText(R.id.wx_place, prefs.place)
+            v.setTextViewText(R.id.wx_cond, wxLines[0])
+            v.setTextViewText(R.id.wx_hl, wxLines[1])
+            v.setTextViewText(R.id.wx_place, wxLines[2])
             v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
-            // Line up the tops of the clock digits and the temperature digits. A font leaves about 0.22 of its
-            // size as space above the digits, so the bigger clock starts its digits lower by the difference.
-            val sd = context.resources.displayMetrics.density * context.resources.configuration.fontScale
-            v.setViewPadding(R.id.wx_box, 0, (0.217f * (clockSp - 28f * scale) * sd).roundToInt().coerceAtLeast(0), 0, 0)
-            for (t in intArrayOf(R.id.wx_cond, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
+            for (t in intArrayOf(R.id.wx_cond, R.id.wx_hl, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
+            v.setViewPadding(R.id.wx_box, 0, 0, 0, 0)
+
+            // Clock: as large as the size chosen, in the room the weather leaves (a 20 dp gap between them)
+            val wxW = maxOf(
+                (if (w != null) 30f else 0f) + rTop.textWidthDp(if (w != null) "${w.temp.roundToInt()}°" else "", 28f * scale, true),
+                wxLines.maxOf { rTop.textWidthDp(it, SMALL * scale) })
+            val topPadDp = if (prefs.topOpacity > 0) 24f else 0f
+            val clockRoom = r.clockFitSp(wDp - 24 - topPadDp - 20 - wxW)
+            val clockSp = minOf(prefs.clockSp() * fit * (if (hDp < 300 * fit) 0.85f else 1f), clockRoom)
+            v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp)
 
             // The row of times
             val cells = s.strip.map { p ->

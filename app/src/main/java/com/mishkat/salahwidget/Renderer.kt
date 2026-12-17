@@ -277,8 +277,14 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     }
 
     /** Largest clock size (sp) whose widest time, such as "12:59", fits in this many dp. */
+    /** Width in dp of a line of live text at this size (sp, before the widget's scale). */
+    fun textWidthDp(s: String, sizeSp: Float, isBold: Boolean = false): Float {
+        val p = Paint().apply { textSize = sizeSp * density * fontScale; typeface = if (isBold) bold else regular }
+        return p.measureText(s) / density
+    }
+
     fun clockFitSp(roomDp: Float): Float {
-        val p = Paint().apply { textSize = 100f * density * fontScale; typeface = bold }
+        val p = Paint().apply { textSize = 100f * density * fontScale; typeface = bold; letterSpacing = -0.03f }
         val wDp = p.measureText("12:59") / density
         return 100f * roomDp / wDp * 0.97f
     }
