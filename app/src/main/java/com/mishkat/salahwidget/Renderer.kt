@@ -37,7 +37,7 @@ data class WidgetLook(
     /** Soft halo behind drawn text and marks (0: none). */
     val shadow: Int = if (light) 0 else 0x66000000,
     /** Least strength of the times row's ground (light themes need one). */
-    val stripMin: Int = if (light) 88 else 0,
+    val stripMin: Int = 0,
     /** Thin outline round the bar's track, so it shows with no panel behind it (0: none). */
     val outline: Int = 0,
     /** Which theme's picture goes behind the widget (Motifs); -1: none. */
