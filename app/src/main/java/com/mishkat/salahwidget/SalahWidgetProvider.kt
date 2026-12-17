@@ -344,9 +344,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             for (b in intArrayOf(R.id.band_1, R.id.band_2)) v.setViewVisibility(b, if (b == bandGap) View.VISIBLE else View.GONE)
             if (bandGap != 0) v.setImageViewBitmap(bandGap, Motifs.band((wDp * 1.5f).toInt(), (8 * 1.5f).toInt(), 1.5f, prefs.bgOpacity / 100f))
 
-            // With no clock anchoring the top, the spare height is shared evenly above, between and below the sections
+            // With no clock anchoring the top, or with all three sections, the spare height is shared evenly above, between and below
             val single = order.size == 1
-            val spread = single || !showTop
+            // three sections (the 4x3) also share the spare height evenly above, between and below, so the gaps stay modest
+            val spread = single || !showTop || order.size == 3
             v.setViewVisibility(R.id.gap_top, if (spread) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap_bot, if (spread) View.VISIBLE else View.GONE)
             if (android.os.Build.VERSION.SDK_INT >= 31) {
