@@ -385,8 +385,9 @@ class MainActivity : Activity(), SensorEventListener {
         months.forEachIndexed { i, days ->
             val block = monthBlock(days, todayEd, i == 0)
             if (wide) {
-                if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP }; col.addView(row, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) }) }
-                row!!.addView(block, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 1) marginStart = ui.px(Tok.GAP) })
+                if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP; isBaselineAligned = false }; col.addView(row, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) }) }
+                // Both cards of a pair take the taller one's height
+                row!!.addView(block, ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (i % 2 == 1) marginStart = ui.px(Tok.GAP) })
             } else col.addView(block, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) })
         }
     }
@@ -419,7 +420,8 @@ class MainActivity : Activity(), SensorEventListener {
 
         val lead = LocalDate.ofEpochDay(days.first()).dayOfWeek.value % 7
         val cells: List<Long?> = List<Long?>(lead) { null } + days
-        for (r in 0 until (cells.size + 6) / 7) {
+        // Always six week rows, so every month grid is the same height and side-by-side months line up
+        for (r in 0 until 6) {
             val line = ui.horizontal()
             for (c in 0 until 7) {
                 val ed = cells.getOrNull(r * 7 + c)
