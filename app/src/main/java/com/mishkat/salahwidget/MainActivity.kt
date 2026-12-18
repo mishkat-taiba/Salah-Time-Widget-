@@ -870,11 +870,13 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun phoneLocation() {
         if (!Here.granted(this)) { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC); return }
-        val loc = Here.last(this)
-        if (loc == null) { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
-        Here.use(this, loc) { render() }
-        if (setupStep == 1) setupStep = 2
-        render()
+        Here.fresh(this) { loc ->
+            if (loc == null) { Toast.makeText(this, "Couldn't find your location. Check that location is on.", Toast.LENGTH_LONG).show(); return@fresh }
+            Prefs(this).travelMode = true // the phone's location keeps following the phone
+            Here.use(this, loc) { render() }
+            if (setupStep == 1) setupStep = 2
+            render()
+        }
     }
 
     /**
@@ -892,9 +894,10 @@ class MainActivity : Activity(), SensorEventListener {
 
     /** Travel mode, checked each time the app opens. */
     private fun travelCheck() {
-        if (Here.travel(this, background = false) { render() }) {
-            mosques = null; cache.clear()
-            Toast.makeText(this, "Location updated for travel", Toast.LENGTH_SHORT).show()
+        Here.travel(this, background = false) { moved ->
+            if (!moved || isFinishing) return@travel
+            mosques = null; cache.clear(); render()
+            Toast.makeText(this, "Location updated: ${Prefs(this).place}", Toast.LENGTH_SHORT).show()
         }
     }
 

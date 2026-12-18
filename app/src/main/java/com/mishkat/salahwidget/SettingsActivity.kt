@@ -650,10 +650,12 @@ open class SettingsActivity : Activity() {
 
     private fun usePhoneLocation() {
         if (!Here.granted(this)) { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7); return }
-        val loc = Here.last(this)
-        if (loc == null) { Toast.makeText(this, "No location yet. Open Maps once, then try again.", Toast.LENGTH_LONG).show(); return }
-        Here.use(this, loc) { render() }
-        back()
+        Here.fresh(this) { loc ->
+            if (loc == null) { Toast.makeText(this, "Couldn't find your location. Check that location is on.", Toast.LENGTH_LONG).show(); return@fresh }
+            prefs.travelMode = true // the phone's location keeps following the phone
+            Here.use(this, loc) { render() }
+            back()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

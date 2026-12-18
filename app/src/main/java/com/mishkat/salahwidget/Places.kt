@@ -81,6 +81,7 @@ class PlacePicker(private val a: Activity, private val ui: Ui, private val onPic
 
     private fun pick(c: City) {
         prefs.setPlace(c)
+        prefs.travelMode = false // a chosen city stays put
         Alerts.schedule(a.applicationContext)
         SalahWidgetProvider.refreshAll(a)
         onPicked()
@@ -149,21 +150,59 @@ object Here {
     }
 
     /**
-     * Travel mode: if the phone is more than 25 km from the saved place, move there.
-     * From the widget (no app open) this needs "Allow all the time". At most every 30 minutes.
+     * A fresh position: asks the phone for one now (network, or the phone's own fused source), and falls
+     * back to the last known one. The answer comes on the main thread; null if there is none.
      */
-    fun travel(c: Context, background: Boolean, done: (() -> Unit)? = null): Boolean {
-        val prefs = Prefs(c)
-        if (!prefs.travelMode) return false
-        if (background && !always(c)) return false
+    fun fresh(c: Context, done: (Location?) -> Unit) {
+        if (!granted(c)) { done(null); return }
+        val lm = c.getSystemService(LocationManager::class.java)
+        val main = Handler(Looper.getMainLooper())
+        var answered = false
+        val answer = { l: Location? -> if (!answered) { answered = true; done(l ?: last(c)) } }
+        // never wait more than 12 s: then the last known position is used
+        main.postDelayed({ answer(null) }, 12_000)
+        val provider = when {
+            Build.VERSION.SDK_INT >= 31 && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> null
+        }
+        if (provider == null) { answer(null); return }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                lm.getCurrentLocation(provider, null, c.mainExecutor) { l -> answer(l) }
+            } else {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(provider, object : android.location.LocationListener {
+                    override fun onLocationChanged(l: Location) { answer(l) }
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+                    override fun onProviderEnabled(p: String) {}
+                    override fun onProviderDisabled(p: String) {}
+                }, Looper.getMainLooper())
+            }
+        }.onFailure { answer(null) }
+    }
+
+    /**
+     * Travel mode: asks the phone where it is now and, if that is more than 25 km from the saved place,
+     * moves there. Checked when the app opens, and by the widget (with "Allow all the time") at most
+     * every 30 minutes. done(true) when the place changed.
+     */
+    fun travel(c: Context, background: Boolean, done: ((Boolean) -> Unit)? = null): Boolean {
+        val app = c.applicationContext
+        val prefs = Prefs(app)
+        if (!prefs.travelMode || !granted(app)) return false
+        if (background && !always(app)) return false
         val now = System.currentTimeMillis()
         if (background && now - prefs.travelCheckedAt < 30 * 60_000L) return false
         prefs.travelCheckedAt = now
-        val loc = last(c) ?: return false
-        val d = FloatArray(1)
-        Location.distanceBetween(prefs.lat, prefs.lng, loc.latitude, loc.longitude, d)
-        if (d[0] < 25_000) return false
-        use(c, loc, done)
+        fresh(app) { loc ->
+            if (loc == null) { done?.invoke(false); return@fresh }
+            val d = FloatArray(1)
+            Location.distanceBetween(prefs.lat, prefs.lng, loc.latitude, loc.longitude, d)
+            if (d[0] < 25_000) done?.invoke(false) else use(app, loc) { done?.invoke(true) }
+        }
         return true
     }
 }
