@@ -429,6 +429,10 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var monthGreg: Boolean
         get() = p.getBoolean(rk("month_greg"), false)
         set(v) = p.edit().putBoolean(wk("month_greg"), v).apply()
+    /** Months away from the current one on the month widget (its arrows); 0 is this month. */
+    var monthOffset: Int
+        get() = p.getInt(rk("month_step"), 0)
+        set(v) = p.edit().putInt(wk("month_step"), v.coerceIn(-24, 24)).apply()
     var hijriArabic: Boolean
         get() = p.getBoolean(rk("hijri_ar"), false)
         set(v) = p.edit().putBoolean(wk("hijri_ar"), v).apply()

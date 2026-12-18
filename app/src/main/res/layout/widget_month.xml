@@ -86,28 +86,60 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- The other calendar's months, under the title -->
-        <TextView
-            android:id="@+id/m_sub"
-            android:layout_width="wrap_content"
+        <!-- The other calendar's months under the title, and the arrows to step through months -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="22dp"
-            android:layout_marginTop="3dp"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:shadowColor="#66000000"
-            android:shadowDy="1"
-            android:shadowRadius="3"
-            android:textColor="#E6E8EC"
-            android:textSize="13sp" />
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/m_sub"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="22dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:textColor="#E6E8EC"
+                android:textSize="13sp" />
+
+            <ImageView
+                android:id="@+id/m_prev"
+                android:layout_width="36dp"
+                android:layout_height="32dp"
+                android:contentDescription="Previous month"
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp"
+                android:src="@drawable/ic_chevron_left" />
+
+            <ImageView
+                android:id="@+id/m_next"
+                android:layout_width="36dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="-8dp"
+                android:contentDescription="Next month"
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp"
+                android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
 
         <!-- Drawn at the size it is shown, and never stretched out of proportion -->
         <ImageView
             android:id="@+id/m_grid"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:layout_weight="1"
-            android:scaleType="fitCenter" />
+            android:scaleType="fitStart" />
     </LinearLayout>
 </FrameLayout>

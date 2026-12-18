@@ -156,11 +156,13 @@ object OtherWidgets {
         fun occasion(ed: Long) = PrayerCalc.hijri(ed, prefs).let { IslamicDates.label(it.second, it.first) != null }
         fun white(ed: Long) = PrayerCalc.hijri(ed, prefs).let { IslamicDates.whiteDay(it.second, it.first) }
         val greg = prefs.monthGreg
+        // months away from this one, stepped with the arrows
+        val step = prefs.monthOffset
         val fm = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
         val days: List<Long>
         val cells: List<Renderer.DayCell>
         if (greg) {
-            val d0 = LocalDate.ofEpochDay(today).withDayOfMonth(1)
+            val d0 = LocalDate.ofEpochDay(today).withDayOfMonth(1).plusMonths(step.toLong())
             val start = d0.toEpochDay()
             days = (start until start + d0.lengthOfMonth()).toList()
             cells = days.map { ed -> Renderer.DayCell(LocalDate.ofEpochDay(ed).dayOfMonth, PrayerCalc.hijri(ed, prefs).first, occasion(ed), white(ed), ed == today) }
@@ -170,8 +172,11 @@ object OtherWidgets {
                 else if (a.third == z.third) "${PrayerCalc.HIJRI_MONTHS[a.second]} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
                 else "${PrayerCalc.HIJRI_MONTHS[a.second]} ${a.third} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}")
         } else {
-            val h = PrayerCalc.hijri(hijriToday, prefs)
-            val start = hijriToday - (h.first - 1)
+            // a day well inside the chosen Hijri month, then back to its first day
+            val h0 = PrayerCalc.hijri(hijriToday, prefs)
+            val mid = hijriToday - (h0.first - 1) + 14 + Math.round(step * 29.5306).toLong()
+            val h = PrayerCalc.hijri(mid, prefs)
+            val start = mid - (h.first - 1)
             val len = if (PrayerCalc.hijri(start + 29, prefs).first == 1) 29 else 30
             days = (start until start + len).toList()
             cells = days.map { ed -> Renderer.DayCell(PrayerCalc.hijri(ed, prefs).first, LocalDate.ofEpochDay(ed).dayOfMonth, occasion(ed), white(ed), ed == hijriToday) }
@@ -196,11 +201,24 @@ object OtherWidgets {
             Intent(context, SalahWidgetProvider::class.java).setAction(SalahWidgetProvider.ACTION_MONTH_VIEW)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("greg", g),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun stepBy(d: Int) = PendingIntent.getBroadcast(context, 7500 + id * 3 + (d + 1),
+            Intent(context, SalahWidgetProvider::class.java).setAction(SalahWidgetProvider.ACTION_MONTH_STEP)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("by", d),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        v.setOnClickPendingIntent(R.id.m_prev, stepBy(-1))
+        v.setOnClickPendingIntent(R.id.m_next, stepBy(1))
+        v.setInt(R.id.m_prev, "setColorFilter", b.ink.ink)
+        v.setInt(R.id.m_next, "setColorFilter", b.ink.ink)
+        // away from this month, the title takes you back to it
+        if (step != 0) v.setOnClickPendingIntent(R.id.m_title, stepBy(0))
         v.setOnClickPendingIntent(R.id.m_seg_h, pick(false))
         v.setOnClickPendingIntent(R.id.m_seg_g, pick(true))
         // header: one line of 17sp with the 24dp switch, the sub line, and the gap above the grid
         val wPx = ((b.wDp - 32) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
-        val hPx = ((b.hDp - 32 - 26 - 3 - 16 * context.resources.configuration.fontScale - 6) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
+        // the grid is drawn for the smallest height the launcher reports and shown from the top, so it fills the width
+        // and is never shrunk into a band with empty space above it
+        val minH = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).takeIf { it > 0 } ?: b.hDp
+        val hPx = ((minOf(b.hDp, minH) - 32 - 26 - 2 - maxOf(32f, 16 * context.resources.configuration.fontScale) - 4) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
         v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, cells, first))
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
         v.setInt(R.id.logo, "setColorFilter", b.ink.fill)

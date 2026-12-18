@@ -44,10 +44,19 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED, Intent.ACTION_USER_PRESENT -> refreshAll(context)
+            // the month widget's arrows (by 0: back to this month)
+            ACTION_MONTH_STEP -> {
+                val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+                if (id != 0) {
+                    val p = Prefs(context.applicationContext, id); val by = intent.getIntExtra("by", 0)
+                    p.monthOffset = if (by == 0) 0 else p.monthOffset + by
+                    refreshAll(context)
+                }
+            }
             // the month widget's Hijri | Gregorian switch
             ACTION_MONTH_VIEW -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-                if (id != 0) { Prefs(context.applicationContext, id).monthGreg = intent.getBooleanExtra("greg", false); refreshAll(context) }
+                if (id != 0) { Prefs(context.applicationContext, id).let { it.monthGreg = intent.getBooleanExtra("greg", false); it.monthOffset = 0 }; refreshAll(context) }
             }
         }
         // Weather: fetch in the background while Android keeps this receiver alive.
@@ -67,6 +76,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_TICK = "com.mishkat.salahwidget.TICK"
         const val ACTION_MONTH_VIEW = "com.mishkat.salahwidget.MONTH_VIEW"
+        const val ACTION_MONTH_STEP = "com.mishkat.salahwidget.MONTH_STEP"
         // Type scale: the clock, the temperature, then just two sizes for everything else.
         const val BODY = 15f   // the bar, and the times in the row
         const val SMALL = 13f  // date, fasting, weather lines, names in the row
