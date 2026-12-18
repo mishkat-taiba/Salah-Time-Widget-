@@ -49,14 +49,15 @@ object Motifs {
 
     /** A brighter star with a soft glow and four fine rays: Polaris. */
     fun northStar(c: Canvas, x: Float, y: Float, u: Float, fa: Float) {
+        // a touch brighter than the other stars, not a feature of its own
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(x, y, 6 * u, intArrayOf(argb(0xFFF6DC, 0.55f * fa), argb(0xFFF6DC, 0f)), null, Shader.TileMode.CLAMP)
+            shader = android.graphics.RadialGradient(x, y, 4.5f * u, intArrayOf(argb(0xFFF6DC, 0.35f * fa), argb(0xFFF6DC, 0f)), null, Shader.TileMode.CLAMP)
         }
-        c.drawCircle(x, y, 6 * u, glow)
-        val ray = stroke(0.6f * u).apply { color = argb(0xFFFAEB, 0.75f * fa) }
-        c.drawLine(x - 4.5f * u, y, x + 4.5f * u, y, ray)
-        c.drawLine(x, y - 5.5f * u, x, y + 5.5f * u, ray)
-        c.drawCircle(x, y, 1.4f * u, fill().apply { color = argb(0xFFFFFF, fa) })
+        c.drawCircle(x, y, 4.5f * u, glow)
+        val ray = stroke(0.5f * u).apply { color = argb(0xFFFAEB, 0.5f * fa) }
+        c.drawLine(x - 3.2f * u, y, x + 3.2f * u, y, ray)
+        c.drawLine(x, y - 4f * u, x, y + 4f * u, ray)
+        c.drawCircle(x, y, 1.1f * u, fill().apply { color = argb(0xFFFFFF, 0.95f * fa) })
     }
 
     /** White marble: the slab picture, cropped to fill the box without stretching. */
