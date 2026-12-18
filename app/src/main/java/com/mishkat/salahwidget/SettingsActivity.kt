@@ -320,7 +320,7 @@ open class SettingsActivity : Activity() {
             }
             Kind.ONE -> ui.dropRow(c2, "Shows", sections.drop(1), prefs.oneShows - 1) { prefs.oneShows = it + 1; render() }
             Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Next event", "Fast"), prefs.ringTarget,
-                info = "Prayer: the next of the five prayers. Next event: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
+                info = "Prayer: the next of the five prayers. The ring fills from the last prayer (in the morning, from sunrise, when Fajr's time ends). Next event: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. The ring fills from the last event, so it starts again after each one. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
             Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
             Kind.MONTH -> {}
         }
