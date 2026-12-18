@@ -228,7 +228,7 @@ object OtherWidgets {
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
         v.setInt(R.id.logo, "setColorFilter", b.ink.fill)
         v.setOnClickPendingIntent(R.id.logo, PendingIntent.getActivity(context, 6500 + id,
-            Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         return v
     }
