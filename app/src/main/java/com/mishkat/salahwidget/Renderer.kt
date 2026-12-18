@@ -51,7 +51,7 @@ data class WidgetLook(
             fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
             // Text shadows: none on the solid picture themes, letterpress on Grid Notes, soft on Smoked Glass
             return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), widgetAccent(theme), p.line, p.plate, true,
-                shadow = 0xF2FFFFFF.toInt(), motif = theme, press = true)
+                shadow = if (theme == Motifs.PAPER) 0xF2FFFFFF.toInt() else 0, motif = theme, press = theme == Motifs.PAPER)
             else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, widgetAccent(theme), mix(p.card, Color.WHITE, 0.22f), p.plate, false,
                 shadow = if (theme == THEME_GLASS || theme == THEME_CLEAR) 0x66000000 else 0, motif = theme)
         }

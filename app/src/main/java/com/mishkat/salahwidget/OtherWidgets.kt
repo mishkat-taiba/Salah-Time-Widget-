@@ -20,6 +20,7 @@ object OtherWidgets {
     private class Base(val v: RemoteViews, val wDp: Int, val hDp: Int, val density: Float, val theme: WidgetLook, val ink: WidgetLook, val r: Renderer)
 
     private fun base(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs, layout: Int, defW: Int, defH: Int): Base {
+        Motifs.init(context)
         // the same views with this theme's text shadow (none, letterpress or soft)
         val v = RemoteViews(context.packageName, SalahWidgetProvider.shadowLayout(context, layout, prefs.widgetThemeResolved))
         val opts = manager.getAppWidgetOptions(id)

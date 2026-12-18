@@ -24,7 +24,12 @@ import kotlin.math.sin
  * a ten-pointed star being drawn in grey. Makkah: the rings of the mataf (the gold band is drawn by the widget, in a gap).
  */
 object Motifs {
-    const val NAVY = 0; const val CLASSIC = 1; const val GREEN = 2; const val DESERT = 3; const val PAPER = 4; const val MAKKAH = 5
+    const val NAVY = 0; const val CLASSIC = 1; const val GREEN = 2; const val DESERT = 3; const val PAPER = 4; const val MAKKAH = 5; const val MARBLE = 8
+
+    /** Where the marble slab comes from: set once from any context before drawing (the widget and the app both do). */
+    private var res: android.content.res.Resources? = null
+    private var slab: android.graphics.Bitmap? = null
+    fun init(context: android.content.Context) { if (res == null) res = context.applicationContext.resources }
 
     /** u: px per dp. fa: 0..1, the widget's opacity, so a see-through widget shows less. small: a 1x1. */
     fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean) {
@@ -36,7 +41,32 @@ object Motifs {
             DESERT -> mountains(c, w, h, u, ground, fa, small)
             PAPER -> paper(c, w, h, u, fa, small)
             MAKKAH -> rings(c, w, h, u, fa, small)
+            MARBLE -> marble(c, w, h, fa)
         }
+        // the North Star, in the same place on both night skies
+        if (theme == NAVY || theme == DESERT) northStar(c, w * 0.62f, if (small) h * 0.16f else min(h * 0.16f, 30 * u), u, fa)
+    }
+
+    /** A brighter star with a soft glow and four fine rays: Polaris. */
+    fun northStar(c: Canvas, x: Float, y: Float, u: Float, fa: Float) {
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(x, y, 6 * u, intArrayOf(argb(0xFFF6DC, 0.55f * fa), argb(0xFFF6DC, 0f)), null, Shader.TileMode.CLAMP)
+        }
+        c.drawCircle(x, y, 6 * u, glow)
+        val ray = stroke(0.6f * u).apply { color = argb(0xFFFAEB, 0.75f * fa) }
+        c.drawLine(x - 4.5f * u, y, x + 4.5f * u, y, ray)
+        c.drawLine(x, y - 5.5f * u, x, y + 5.5f * u, ray)
+        c.drawCircle(x, y, 1.4f * u, fill().apply { color = argb(0xFFFFFF, fa) })
+    }
+
+    /** White marble: the slab picture, cropped to fill the box without stretching. */
+    private fun marble(c: Canvas, w: Float, h: Float, fa: Float) {
+        val b = slab ?: res?.let { android.graphics.BitmapFactory.decodeResource(it, R.drawable.marble_slab) }?.also { slab = it } ?: return
+        val scale = max(w / b.width, h / b.height)
+        val sw = w / scale; val sh = h / scale
+        val left = (b.width - sw) / 2; val top = (b.height - sh) / 2
+        c.drawBitmap(b, android.graphics.Rect(left.toInt(), top.toInt(), (left + sw).toInt(), (top + sh).toInt()), RectF(0f, 0f, w, h),
+            Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (255 * fa).toInt() })
     }
 
     private fun argb(col: Int, a: Float): Int = (((a.coerceIn(0f, 1f) * 255).toInt()) shl 24) or (col and 0xFFFFFF)

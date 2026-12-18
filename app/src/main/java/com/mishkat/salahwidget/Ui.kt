@@ -67,6 +67,8 @@ fun palette(i: Int): Palette = when (i) {
     // Grid Notes: parchment, a shade deeper than white so letterpress text shows
     4 -> Palette(0xFFEFE9DC.toInt(), 0xFFF8F4EB.toInt(), 0xFFE0D9CA.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE6DFD0.toInt(), 0xFF2F5D50.toInt(), 0xFFE8E2D5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Makkah: black, with gold
+    // Marble Walks: the white marble of the Haram, with a deep green accent
+    8 -> Palette(0xFFF5F4F1.toInt(), 0xFFFFFFFF.toInt(), 0xFFE3E1DC.toInt(), 0xFF1D1F22.toInt(), 0xFF64676C.toInt(), 0xFFE9E7E2.toInt(), 0xFF2F6B55.toInt(), 0xFFECEAE5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Smoked Glass and Clear: neutral smoked grey; the screen or the wallpaper shows through
     6, 7 -> Palette(0xFF16181B.toInt(), 0xFF2A2C31.toInt(), 0xFF3A3D43.toInt(), 0xFFF2F3F5.toInt(), 0xFFA3A7AE.toInt(), 0xFF33363C.toInt(), 0xFFF2C66D.toInt(), 0xFF2E3136.toInt(), iqama = 0xFF7BC4A0.toInt())
     5 -> Palette(0xFF000000.toInt(), 0xFF141416.toInt(), 0xFF26262A.toInt(), 0xFFF2F2F2.toInt(), 0xFF9A9AA0.toInt(), 0xFF1C1C20.toInt(), 0xFFD9B25C.toInt(), 0xFF1E1E22.toInt(), iqama = 0xFF6FAE8F.toInt())
@@ -93,6 +95,7 @@ class StarSky(private val bg: Int, private val dark: Boolean, private val densit
         c.drawColor(bg)
         if (!dark) return
         val right = bounds.right.toFloat(); val top = bounds.top.toFloat()
+        Motifs.northStar(c, bounds.left + bounds.width() * 0.62f, top + 64f * density, density, 1f)
         for (s in stars) {
             paint.color = Color.WHITE; paint.alpha = (255 * s[3]).toInt().coerceIn(10, 160)
             c.drawCircle(right - s[0] * density, top + s[1] * density, s[2] * density, paint)
@@ -127,6 +130,7 @@ class ThemeSky(private val bg: Int, private val theme: Int, private val density:
 }
 
 class Ui(val a: Activity) {
+    init { Motifs.init(a) }
     val prefs = Prefs(a)
     val p = palette(prefs.theme)
     private val d = a.resources.displayMetrics.density
