@@ -148,21 +148,20 @@ object Motifs {
         val sand = 0xFFA98C66.toInt()
         // the range's height follows the box up to a point, so on a tall app screen it stays in the lower part
         val hh = min(h, 410 * u)
-        // the far range has a clear summit on the right; a softer ridge lies in front
-        data class Layer(val seed: Long, val base: Float, val amp: Float, val peakAt: Float, val peakH: Float, val col: Int)
-        for (l in listOf(Layer(3, 0.86f, 0.16f, 0.78f, if (small) 0.24f else 0.258f, Tone.mix(ground, sand, 0.14f)),
-                         Layer(11, 0.96f, 0.10f, 0.30f, 0.06f, Tone.mix(ground, sand, 0.24f)))) {
-            val r2 = Random(l.seed)
-            val waves = listOf(2.2f to 0.5f, 4.7f to 0.25f, 9.5f to 0.1f).map { (f, a) -> Triple(f * (0.8f + 0.4f * r2.nextFloat()), r2.nextFloat() * 6.28f, a) }
+        // Jabal al-Nur: a steep, near-symmetric cone on the right with a small notch at the summit, rising from low hills
+        fun far(x: Float): Float {
+            val d = abs(x - 0.74f) / 0.15f
+            val cone = (1 - d).coerceAtLeast(0f).pow(1.15f) * 0.40f
+            val notch = 0.035f * exp(-((x - 0.752f) / 0.012f).pow(2))
+            val hills = 0.07f + 0.035f * sin(x * 9 + 1) + 0.02f * sin(x * 23)
+            return 0.10f + (cone - notch).coerceAtLeast(0f) + hills
+        }
+        fun near(x: Float) = 0.04f + 0.06f * (0.5f + 0.5f * sin(x * 6.5f + 2)) + 0.015f * sin(x * 19)
+        for ((shape, mixT) in listOf(::far to 0.14f, ::near to 0.24f)) {
             val path = Path(); path.moveTo(0f, h)
-            for (i in 0..200) {
-                val x = i / 200f
-                val ridge = waves.sumOf { (f, p, a) -> (a * (1 - abs(sin(f * x * 3.14f + p)))).toDouble() }.toFloat()
-                val main = l.peakH * exp(-abs((x - l.peakAt) / 0.16f).pow(1.3f))
-                path.lineTo(x * w, h - hh * ((1 - l.base) + l.amp * ridge + main))
-            }
+            for (i in 0..300) { val x = i / 300f; path.lineTo(x * w, h - hh * shape(x)) }
             path.lineTo(w, h); path.close()
-            c.drawPath(path, fill().apply { color = argb(l.col, fa) })
+            c.drawPath(path, fill().apply { color = argb(Tone.mix(ground, sand, mixT), fa) })
         }
     }
 

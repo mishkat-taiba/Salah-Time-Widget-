@@ -16,7 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.graphics.Color
 import com.mishkat.salahwidget.Prefs.Looks.LOOK_CUSTOM
-import com.mishkat.salahwidget.Prefs.Looks.LOOK_NAMES
+import com.mishkat.salahwidget.Prefs.Looks.LOOK_GLASS
 
 /**
  * Settings as a short main list, each item opening its own page.
@@ -29,6 +29,8 @@ open class SettingsActivity : Activity() {
     private val stack = ArrayList<String>()
     /** Set when these settings belong to one widget on the home screen. */
     private var widgetId = 0
+    /** The Smoked Glass sliders, shown under Adjust. */
+    private var adjustOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,19 +120,25 @@ open class SettingsActivity : Activity() {
 
     private fun backAction(): () -> Unit = { back() }
 
+    /** In the order of setting up: where and how times are worked out, how you are told, how it looks, then the app. */
     private fun home(col: LinearLayout) {
         ui.header(col, "Settings", backAction())
+        ui.section(col, "Prayer")
         val c = ui.card(col)
         ui.navRow(c, "Location", prefs.place) { open("location") }
         ui.navRow(c, "Prayer times", prefs.fajrAuth.label.substringBefore(" (")) { open("prayer") }
         ui.navRow(c, "Iqama", caption = SALAH_KEYS.joinToString(" · ") { prefs.iqama(it).toString() } + " min after adhan") { open("iqama") }
-        ui.navRow(c, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
-        ui.navRow(c, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
-        val c2 = ui.card(col, Tok.GAP)
+        ui.section(col, "Alerts")
+        val c1 = ui.card(col)
+        ui.navRow(c1, "Notifications", if (prefs.notifyOn) "On" else "Off") { open("notify") }
+        ui.navRow(c1, "Silent at iqama", if (prefs.silentAtIqama) "On" else "Off") { open("silent") }
+        ui.section(col, "Display")
+        val c2 = ui.card(col)
+        ui.navRow(c2, "Appearance", THEME_NAMES[prefs.theme]) { open("appearance") }
         ui.navRow(c2, "Calendar", if (prefs.hijriAdjust == 0) "" else "%+d days".format(prefs.hijriAdjust)) { open("calendar") }
         ui.navRow(c2, "Weather", MODEL_NAMES[prefs.forecastModel]) { open("weather") }
-        ui.navRow(c2, "Appearance", THEME_NAMES[prefs.theme]) { open("appearance") }
-        val c3 = ui.card(col, Tok.GAP)
+        ui.section(col, "App")
+        val c3 = ui.card(col)
         val pm = getSystemService(PowerManager::class.java)
         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
             ui.navRow(c3, "Keep the widget on time", caption = "Lets the widget update every minute") {
@@ -278,27 +286,25 @@ open class SettingsActivity : Activity() {
 
         // Appearance
         val c1 = ui.card(col)
-        val themeOpts = listOf("Same as app · " + THEME_NAMES[this.prefs.theme]) + THEME_NAMES
-        val swatches = listOf(palette(this.prefs.theme).bg) + THEME_NAMES.indices.map { palette(it).bg }
-        ui.dropRow(c1, "Theme", themeOpts, prefs.widgetTheme + 1, swatches = swatches) { prefs.widgetTheme = it - 1; render() }
-        if (main) {
-            ui.segRow(c1, "Look", LOOK_NAMES, prefs.look, info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one. Custom gives you a slider for the whole widget and for each section: 0% is see-through, 100% solid.") {
-                // only Custom adds or removes rows; anything else just redraws the preview
-                val rows = it == LOOK_CUSTOM || prefs.look == LOOK_CUSTOM
-                prefs.look = it
-                if (rows) render() else refreshPreview()
-            }
-            if (prefs.look == LOOK_CUSTOM) {
+        // Theme: the picture themes are solid; Smoked Glass is a see-through box; Clear has none
+        val themeOpts = listOf("Same as app · " + THEME_NAMES[this.prefs.theme]) + THEME_ORDER.map { THEME_NAMES[it] }
+        val swatches = listOf(palette(this.prefs.theme).bg) + THEME_ORDER.map { palette(it).bg }
+        val chosen = if (prefs.widgetTheme in THEME_NAMES.indices) THEME_ORDER.indexOf(prefs.widgetTheme) + 1 else 0
+        ui.dropRow(c1, "Theme", themeOpts, chosen, swatches = swatches) { prefs.widgetTheme = if (it == 0) -1 else THEME_ORDER[it - 1]; adjustOpen = false; render() }
+        val wt = prefs.widgetThemeResolved
+        if (main && wt == THEME_GLASS) {
+            // Adjust: how see-through the whole widget and each section is
+            ui.navRow(c1, "Adjust", if (prefs.look == LOOK_CUSTOM) "Custom" else "As set") { adjustOpen = !adjustOpen; render() }
+            if (adjustOpen) {
                 ui.sliderRow(c1, "Whole widget", prefs.bgOpacity) { prefs.bgOpacity = it; refreshPreview() }
                 if (showsTop) ui.sliderRow(c1, "Clock and weather", prefs.topOpacity) { prefs.topOpacity = it; refreshPreview() }
                 if (showsTimes) ui.sliderRow(c1, "Times row", prefs.stripShade) { prefs.stripShade = it; refreshPreview() }
                 if (showsBar) ui.sliderRow(c1, "Prayer bar", prefs.barShade) { prefs.barShade = it; refreshPreview() }
+                if (prefs.look == LOOK_CUSTOM) ui.navRow(c1, "Reset to Smoked Glass") { prefs.look = LOOK_GLASS; render() }
             }
-            ui.switchRow(c1, "Keep key info readable", prefs.keepReadable, info = "A faint shade behind the next prayer and the bar when they sit on the wallpaper, so they read on a busy picture.") { prefs.keepReadable = it; refreshPreview() }
-        } else {
-            // the small widgets: a box or none
-            ui.segRow(c1, "Look", LOOK_NAMES.take(3), prefs.look.coerceAtMost(2), info = "Clear sits on your wallpaper, and the text turns light or dark to suit it. Glass is a see-through box in the theme's colour, Solid a full one.") { prefs.look = it; refreshPreview() }
         }
+        if (main && wt == THEME_CLEAR)
+            ui.switchRow(c1, "Keep key info readable", prefs.keepReadable, info = "A faint shade behind the next prayer and the bar when they sit on the wallpaper, so they read on a busy picture.") { prefs.keepReadable = it; refreshPreview() }
 
         // What it shows
         // the Hijri month has only one thing to show: no card for it
@@ -440,7 +446,7 @@ open class SettingsActivity : Activity() {
         ui.header(col, "Appearance", backAction())
         ui.section(col, "Theme")
         val c = ui.card(col)
-        THEME_NAMES.forEachIndexed { i, n -> ui.choiceRow(c, n, prefs.theme == i) { prefs.theme = i; render() } }
+        APP_THEME_ORDER.forEach { i -> ui.choiceRow(c, THEME_NAMES[i], prefs.theme == i) { prefs.theme = i; render() } }
         ui.section(col, "Time")
         val t = ui.card(col)
         ui.segRow(t, "Clock", listOf("Phone", "12-hour", "24-hour"), prefs.timeFormat, "For the app and the widget") { prefs.timeFormat = it }

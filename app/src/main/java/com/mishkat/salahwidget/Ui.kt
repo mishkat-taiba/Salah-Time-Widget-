@@ -66,6 +66,8 @@ fun palette(i: Int): Palette = when (i) {
     3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt(), iqama = 0xFF6FAE8F.toInt())
     4 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Makkah: black, with gold
+    // Smoked Glass and Clear: neutral smoked grey; the screen or the wallpaper shows through
+    6, 7 -> Palette(0xFF16181B.toInt(), 0xFF2A2C31.toInt(), 0xFF3A3D43.toInt(), 0xFFF2F3F5.toInt(), 0xFFA3A7AE.toInt(), 0xFF33363C.toInt(), 0xFFF2C66D.toInt(), 0xFF2E3136.toInt(), iqama = 0xFF7BC4A0.toInt())
     5 -> Palette(0xFF000000.toInt(), 0xFF141416.toInt(), 0xFF26262A.toInt(), 0xFFF2F2F2.toInt(), 0xFF9A9AA0.toInt(), 0xFF1C1C20.toInt(), 0xFFD9B25C.toInt(), 0xFF1E1E22.toInt(), iqama = 0xFF6FAE8F.toInt())
     // Classic: the look of the first settings screen
     else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
@@ -134,17 +136,41 @@ class Ui(val a: Activity) {
     private val rowMin get() = if (compact) 44 else Tok.ROW
     private val rowPad get() = if (compact) 5 else 8
 
+    private val glass get() = prefs.theme == THEME_GLASS
+    /** Android 12 and later can blur the wallpaper behind the app; elsewhere the wallpaper shows sharp under a darker veil. */
+    private val frosted get() = android.os.Build.VERSION.SDK_INT >= 31 && glass &&
+        (a.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).isCrossWindowBlurEnabled
+
     fun applyWindow() {
-        a.window.statusBarColor = p.bg
-        a.window.navigationBarColor = p.bg
+        val w = a.window
+        if (glass) {
+            // Smoked Glass: the home-screen wallpaper behind the app, frosted where the phone allows it
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                w.attributes = w.attributes.apply { blurBehindRadius = (48 * d).toInt() }
+            }
+            w.statusBarColor = Color.TRANSPARENT
+            w.navigationBarColor = Color.TRANSPARENT
+            return
+        }
+        w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        w.statusBarColor = p.bg
+        w.navigationBarColor = p.bg
         if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
     /** The screen's ground, with stars on dark themes. */
-    fun sky(): android.graphics.drawable.Drawable = if (prefs.theme == Motifs.NAVY) StarSky(p.bg, !p.light, d) else ThemeSky(p.bg, prefs.theme, d)
+    fun sky(): android.graphics.drawable.Drawable = when {
+        // a smoke veil over the wallpaper, lighter where the wallpaper is already frosted
+        glass -> android.graphics.drawable.ColorDrawable(if (frosted) 0x4D000000 else 0x99000000.toInt())
+        prefs.theme == Motifs.NAVY -> StarSky(p.bg, !p.light, d)
+        else -> ThemeSky(p.bg, prefs.theme, d)
+    }
 
     /** Cards are half see-through, so each theme's picture shows through them faintly. */
-    val cardFill: Int get() = (p.card and 0xFFFFFF) or (0x80 shl 24)
+    val cardFill: Int get() = (p.card and 0xFFFFFF) or ((if (glass) 0x99 else 0x80) shl 24)
 
     fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = r * d }
     fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }

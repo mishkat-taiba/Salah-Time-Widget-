@@ -58,7 +58,14 @@ const val ISHA_WHITE = "WHITE"
 const val RED_TWILIGHT_ANGLE = 15.0
 const val WHITE_TWILIGHT_ANGLE = 18.0
 
-val THEME_NAMES = listOf("Night navy", "Classic", "Madinah green", "Desert night", "Paper", "Makkah")
+/** Themes by stored number; the number never changes, so a choice survives a rename. */
+val THEME_NAMES = listOf("Starry Skies", "Andalusian Dreams", "Madinah Green", "Hira Nights", "Grid Notes", "Makkah Rounds", "Smoked Glass", "Clear")
+const val THEME_GLASS = 6
+const val THEME_CLEAR = 7
+/** The themes in the order they are offered: alphabetical. */
+val THEME_ORDER: List<Int> = THEME_NAMES.indices.sortedBy { THEME_NAMES[it] }
+/** The app can take any theme but Clear: with nothing behind it, the app would not be readable. */
+val APP_THEME_ORDER: List<Int> = THEME_ORDER.filter { it != THEME_CLEAR }
 val MODEL_NAMES = listOf("Open-Meteo Auto", "ECMWF (European)", "GFS (US)", "ICON (German)")
 val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
@@ -254,7 +261,7 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
 
     var theme: Int
         // "theme2": Night navy became the default and the first theme, so earlier choices start fresh
-        get() = p.getInt("theme2", 0).coerceIn(0, THEME_NAMES.size - 1)
+        get() = p.getInt("theme2", 0).let { if (it == THEME_CLEAR || it !in THEME_NAMES.indices) 0 else it }
         set(v) = p.edit().putInt("theme2", v).apply()
 
     var forecastModel: Int
@@ -362,9 +369,16 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     fun clockSp(): Float = when (clockSize) { 0 -> 54f; 2 -> 76f; else -> 64f }
     fun textScale(): Float = when (textSize) { 0 -> 0.78f; 2 -> 1f; else -> 0.88f }
 
-    /** The widget's look: Clear, Glass, Solid (set values) or Custom (the four sliders). */
+    /**
+     * The widget's look follows its theme: the picture themes are solid, Clear has no box, and Smoked Glass
+     * is a see-through box, adjustable (Custom, the four sliders) from its Adjust page.
+     */
     var look: Int
-        get() = p.getInt(rk("look"), LOOK_SOLID).coerceIn(0, LOOK_CUSTOM)
+        get() = when (widgetThemeResolved) {
+            THEME_CLEAR -> LOOK_CLEAR
+            THEME_GLASS -> p.getInt(rk("look"), LOOK_GLASS).let { if (it == LOOK_CUSTOM) LOOK_CUSTOM else LOOK_GLASS }
+            else -> LOOK_SOLID
+        }
         set(v) = p.edit().putInt(wk("look"), v.coerceIn(0, LOOK_CUSTOM)).apply()
     /** Moving a slider: keep what shows now as the starting point, then switch to Custom. */
     private fun toCustom() {
@@ -441,6 +455,8 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         set(v) = p.edit().putBoolean("adhan_dua", v).apply()
 
     companion object Looks {
+        const val LOOK_CLEAR = 0
+        const val LOOK_GLASS = 1
         const val LOOK_SOLID = 2
         const val LOOK_CUSTOM = 3
         val LOOK_NAMES = listOf("Clear", "Glass", "Solid", "Custom")
