@@ -212,6 +212,8 @@ object OtherWidgets {
         // away from this month, the title takes you back to it
         if (step != 0) v.setOnClickPendingIntent(R.id.m_title, stepBy(0))
         v.setOnClickPendingIntent(R.id.m_seg_h, pick(false))
+        // on a narrow widget the switch takes less room, so the month's name stays whole
+        v.setTextViewText(R.id.m_seg_g, if (b.wDp < 340) "Greg." else "Gregorian")
         v.setOnClickPendingIntent(R.id.m_seg_g, pick(true))
         // header: one line of 17sp with the 24dp switch, the sub line, and the gap above the grid
         val wPx = ((b.wDp - 32) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
