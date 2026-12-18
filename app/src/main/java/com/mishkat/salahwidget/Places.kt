@@ -139,14 +139,42 @@ object Here {
         Prefs(app).setHere(loc.latitude, loc.longitude)
         Thread {
             @Suppress("DEPRECATION")
-            val name = runCatching {
-                Geocoder(app, Locale.ENGLISH).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
-            }.getOrNull()
+            val name = englishName(app, loc)
             if (name != null) Prefs(app).place = name
             Handler(Looper.getMainLooper()).post {
                 SalahWidgetProvider.refreshAll(app); Alerts.schedule(app); done?.invoke()
             }
         }.start()
+    }
+
+    /** Latin letters only (a name the geocoder gave in English). */
+    private fun latin(t: String?) = !t.isNullOrBlank() && t.all { it.code < 0x250 }
+
+    /**
+     * The place's name in English. The phone's geocoder often answers in Arabic in Saudi Arabia even
+     * when asked for English, so a known city within 40 km wins, then any English name it gave, then
+     * the open-meteo name search near this point, and only then the name as given.
+     */
+    @Suppress("DEPRECATION")
+    fun englishName(c: Context, loc: Location): String? {
+        val d = FloatArray(1)
+        CITIES.firstOrNull { Location.distanceBetween(it.lat, it.lng, loc.latitude, loc.longitude, d); d[0] < 40_000 }?.let { return it.name }
+        val a = runCatching { Geocoder(c, Locale.ENGLISH).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull() }.getOrNull()
+        val given = listOfNotNull(a?.locality, a?.subAdminArea, a?.adminArea)
+        given.firstOrNull { latin(it) }?.let { return it }
+        // ask open-meteo for the given (Arabic) name, and take its English name if it is near
+        given.firstOrNull()?.let { q ->
+            runCatching {
+                val body = Weather.get("https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=" + android.net.Uri.encode(q)) ?: return@runCatching
+                val r = org.json.JSONObject(body).optJSONArray("results")
+                if (r != null) for (i in 0 until r.length()) {
+                    val o = r.getJSONObject(i)
+                    Location.distanceBetween(o.getDouble("latitude"), o.getDouble("longitude"), loc.latitude, loc.longitude, d)
+                    if (d[0] < 60_000 && latin(o.optString("name"))) return o.getString("name")
+                }
+            }
+        }
+        return given.firstOrNull()
     }
 
     /**

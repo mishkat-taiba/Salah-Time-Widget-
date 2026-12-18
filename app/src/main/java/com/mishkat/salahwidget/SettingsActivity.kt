@@ -203,7 +203,7 @@ open class SettingsActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT == 29) arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 5)
             !Here.always(this) -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 4)
-            else -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            else -> Unit // already Always: nothing to ask, and no trip to Android's app page
         }
     }
 
