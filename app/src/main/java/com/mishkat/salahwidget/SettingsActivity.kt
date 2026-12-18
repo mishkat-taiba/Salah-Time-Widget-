@@ -528,7 +528,7 @@ open class SettingsActivity : Activity() {
             if (i > 0 && ready && row is LinearLayout) {
                 val on = playing == i
                 val dark = Tone.contrast(ui.p.accent, Color.BLACK) >= Tone.contrast(ui.p.accent, Color.WHITE)
-                val btn = View(this).apply {
+                val btn = android.view.View(this).apply {
                     background = PlayIcon(on, ui.p.text, ui.p.accent, if (dark) 0xFF111111.toInt() else Color.WHITE)
                     contentDescription = if (on) "Stop $name" else "Play $name"; isClickable = true
                     setOnClickListener { if (playing == i) stopPreview() else preview(i); render() }
