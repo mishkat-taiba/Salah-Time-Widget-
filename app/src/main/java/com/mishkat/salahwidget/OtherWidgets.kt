@@ -216,7 +216,10 @@ object OtherWidgets {
         v.setTextViewText(R.id.m_seg_g, if (b.wDp < 340) "Greg." else "Gregorian")
         v.setOnClickPendingIntent(R.id.m_seg_g, pick(true))
         // header: one line of 17sp with the 24dp switch, the sub line, and the gap above the grid
-        val wPx = ((b.wDp - 32) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
+        // Grid Notes: the content keeps clear of the red margin line
+        val extra = if (prefs.widgetThemeResolved == Motifs.PAPER) 8 else 0
+        v.setViewPadding(R.id.m_root, ((16 + extra) * b.density).toInt(), (16 * b.density).toInt(), (16 * b.density).toInt(), (16 * b.density).toInt())
+        val wPx = ((b.wDp - 32 - extra) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
         // the grid is drawn for the smallest height the launcher reports and shown from the top, so it fills the width
         // and is never shrunk into a band with empty space above it
         val minH = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).takeIf { it > 0 } ?: b.hDp

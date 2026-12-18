@@ -255,7 +255,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
             // One margin all round; every section's visible edge sits on it
             val margin = 16
-            val widthPx = ((wDp - 2 * margin) * density).toInt().coerceAtLeast((150 * density).toInt())
+            // Grid Notes: the text keeps clear of the red margin line, as on a real exercise page
+            val leftMargin = margin + (if (prefs.widgetThemeResolved == Motifs.PAPER) 8 else 0)
+            val widthPx = ((wDp - margin - leftMargin) * density).toInt().coerceAtLeast((150 * density).toInt())
             val fastW = if (fasting) ((88 + 8) * density).toInt() else 0
             val barPx = widthPx - fastW
 
@@ -344,7 +346,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val vMargin = if (kind == Kind.ONE) 8 else margin
             // The clock's digits sit a fifth of their size below the top of their box; aim the digits at 20 dp from the edge
             val topPad = if (clockFirst) (20f - 0.2f * clockSp * fs).coerceAtLeast(4f) else vMargin.toFloat()
-            v.setViewPadding(R.id.root, (margin * density).toInt(), (topPad * density).toInt(), (margin * density).toInt(), (vMargin * density).toInt())
+            v.setViewPadding(R.id.root, (leftMargin * density).toInt(), (topPad * density).toInt(), (margin * density).toInt(), (vMargin * density).toInt())
 
             // Sections and the gaps between them. Spare height is shared by the gaps that show.
             val stripTop = showStrip && !stripAfterBar
