@@ -32,7 +32,12 @@ open class SettingsActivity : Activity() {
     /** The Smoked Glass sliders, shown under Adjust. */
     private var adjustOpen = false
 
+    /** Whether this screen was made for Smoked Glass: the window type is fixed when it is made. */
+    private var madeGlass = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        madeGlass = Prefs(this).theme == THEME_GLASS
+        if (madeGlass) setTheme(R.style.GlassApp)
         super.onCreate(savedInstanceState)
         widgetId = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         // screenshots: a made-up widget id, standing for the kind of widget given
@@ -87,6 +92,8 @@ open class SettingsActivity : Activity() {
     }
 
     private fun render() {
+        // switching to or from Smoked Glass needs a new window: remake the screen
+        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) { recreate(); return }
         // leaving the Adhan voice page stops any recording being heard
         if (stack.last() != "voice") stopPreview()
         // Redrawing the same page keeps its scroll position, so nothing jumps

@@ -65,7 +65,12 @@ class MainActivity : Activity(), SensorEventListener {
     private val en = Locale.ENGLISH
     private val zone get() = Zones.current
 
+    /** Whether this screen was made for Smoked Glass: the window type is fixed when it is made. */
+    private var madeGlass = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        madeGlass = Prefs(this).theme == THEME_GLASS
+        if (madeGlass) setTheme(R.style.GlassApp)
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         day = PrayerCalc.today(System.currentTimeMillis())
@@ -123,6 +128,8 @@ class MainActivity : Activity(), SensorEventListener {
     // ---------------------------------------------------------------- frame
 
     private fun render() {
+        // switching to or from Smoked Glass needs a new window: remake the screen
+        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) { recreate(); return }
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
         stopCompass()

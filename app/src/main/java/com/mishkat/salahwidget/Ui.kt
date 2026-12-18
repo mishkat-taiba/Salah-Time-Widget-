@@ -150,8 +150,6 @@ class Ui(val a: Activity) {
         val w = a.window
         if (glass) {
             // Smoked Glass: the home-screen wallpaper behind the app, frosted where the phone allows it
-            // a see-through window: without it the screen keeps what was drawn before, and scrolling leaves trails
-            w.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -163,7 +161,6 @@ class Ui(val a: Activity) {
             return
         }
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        w.setFormat(android.graphics.PixelFormat.OPAQUE)
         w.statusBarColor = p.bg
         w.navigationBarColor = p.bg
         if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
