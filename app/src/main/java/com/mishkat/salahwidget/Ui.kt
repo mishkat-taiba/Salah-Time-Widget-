@@ -64,7 +64,8 @@ fun palette(i: Int): Palette = when (i) {
     // Madinah green: dark, in the hue of Madinah green #1A5A42 (shared with the Asma ul Husna app)
     2 -> Palette(0xFF0B231A.toInt(), 0xFF112F24.toInt(), 0xFF1D4B3A.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FB0A3.toInt(), 0xFF1A5A42.toInt(), 0xFFC8B47A.toInt(), 0xFF163A2D.toInt(), iqama = 0xFF5FA0C8.toInt())
     3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt(), iqama = 0xFF6FAE8F.toInt())
-    4 -> Palette(0xFFF3F0E9.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E1D6.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE9E4D8.toInt(), 0xFF2F5D50.toInt(), 0xFFECE7DC.toInt(), true, iqama = 0xFF2F7D6A.toInt())
+    // Grid Notes: parchment, a shade deeper than white so letterpress text shows
+    4 -> Palette(0xFFEFE9DC.toInt(), 0xFFF8F4EB.toInt(), 0xFFE0D9CA.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE6DFD0.toInt(), 0xFF2F5D50.toInt(), 0xFFE8E2D5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Makkah: black, with gold
     // Smoked Glass and Clear: neutral smoked grey; the screen or the wallpaper shows through
     6, 7 -> Palette(0xFF16181B.toInt(), 0xFF2A2C31.toInt(), 0xFF3A3D43.toInt(), 0xFFF2F3F5.toInt(), 0xFFA3A7AE.toInt(), 0xFF33363C.toInt(), 0xFFF2C66D.toInt(), 0xFF2E3136.toInt(), iqama = 0xFF7BC4A0.toInt())
@@ -78,11 +79,11 @@ class StarSky(private val bg: Int, private val dark: Boolean, private val densit
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val stars: List<FloatArray> = run {
         val rnd = java.util.Random(1448)
-        List(60) {
-            // distance from the corner leans small, so the stars gather there and thin out
-            val t = Math.pow(rnd.nextDouble(), 1.7).toFloat()
+        List(130) {
+            // distance from the corner leans small, so the stars gather there and thin out across the sky
+            val t = Math.pow(rnd.nextDouble(), 1.4).toFloat()
             val ang = (rnd.nextDouble() * Math.PI / 2).toFloat()
-            val reach = 340f * t + 8f
+            val reach = 480f * t + 8f
             floatArrayOf(reach * kotlin.math.cos(ang), reach * kotlin.math.sin(ang) * 0.8f,
                 0.5f + rnd.nextFloat() * (if (rnd.nextFloat() < 0.12f) 1.1f else 0.55f),
                 (0.55f - 0.4f * t) * (0.5f + rnd.nextFloat() * 0.5f))
@@ -145,6 +146,8 @@ class Ui(val a: Activity) {
         val w = a.window
         if (glass) {
             // Smoked Glass: the home-screen wallpaper behind the app, frosted where the phone allows it
+            // a see-through window: without it the screen keeps what was drawn before, and scrolling leaves trails
+            w.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -156,6 +159,7 @@ class Ui(val a: Activity) {
             return
         }
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        w.setFormat(android.graphics.PixelFormat.OPAQUE)
         w.statusBarColor = p.bg
         w.navigationBarColor = p.bg
         if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR

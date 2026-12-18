@@ -41,14 +41,19 @@ data class WidgetLook(
     /** Thin outline round the bar's track, so it shows with no panel behind it (0: none). */
     val outline: Int = 0,
     /** Which theme's picture goes behind the widget (Motifs); -1: none. */
-    val motif: Int = -1
+    val motif: Int = -1,
+    /** Letterpress: the shadow is a crisp light line just below the text, not a soft dark blur. */
+    val press: Boolean = false
 ) {
     companion object {
         fun of(theme: Int): WidgetLook {
             val p = palette(theme)
             fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
-            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), widgetAccent(theme), p.line, p.plate, true, motif = theme)
-            else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, widgetAccent(theme), mix(p.card, Color.WHITE, 0.22f), p.plate, false, motif = theme)
+            // Text shadows: none on the solid picture themes, letterpress on Grid Notes, soft on Smoked Glass
+            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), widgetAccent(theme), p.line, p.plate, true,
+                shadow = 0xF2FFFFFF.toInt(), motif = theme, press = true)
+            else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, widgetAccent(theme), mix(p.card, Color.WHITE, 0.22f), p.plate, false,
+                shadow = if (theme == THEME_GLASS || theme == THEME_CLEAR) 0x66000000 else 0, motif = theme)
         }
 
         /**
@@ -77,6 +82,12 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     private val regular: Typeface = Typeface.create(family, Typeface.NORMAL)
     private val bold: Typeface = Typeface.create(family, Typeface.BOLD)
     private fun dp(v: Float) = v * density
+
+    /** The text shadow for this look: a crisp light line for letterpress, a soft dark blur otherwise, or none. */
+    private fun shade(p: Paint) {
+        if (look.shadow == 0) return
+        if (look.press) p.setShadowLayer(dp(0.4f), 0f, dp(0.7f), look.shadow) else p.setShadowLayer(dp(2.5f), 0f, dp(1f), look.shadow)
+    }
     // Same as Android's "sp": follows the phone's font-size setting, so drawn text matches live text.
     private fun sp(v: Float) = v * density * fontScale * scale
 
@@ -88,7 +99,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     private fun text(size: Float, color: Int, bold: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(size); this.color = color
         typeface = if (bold) this@Renderer.bold else regular
-        if (look.shadow != 0) setShadowLayer(dp(2.5f), 0f, dp(1f), look.shadow)
+        shade(this)
     }
 
     private fun fmt(ms: Long, h24: Boolean): String {
@@ -129,7 +140,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         textSize = size
         typeface = regular
         textAlign = Paint.Align.CENTER
-        if (look.shadow != 0) setShadowLayer(dp(2.5f), 0f, dp(1f), look.shadow)
+        shade(this)
     }
 
     private class StripLayout(val rows: List<List<Cell>>, val k: Float, val ka: Float, val kt: Float, val natural: Float)
@@ -227,7 +238,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                 cv.drawText(c.time, cx, timeBase, tp)
                 if (c.salah) {
                     val half = tp.measureText(c.time) * 0.28f
-                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; if (look.shadow != 0) setShadowLayer(dp(2f), 0f, dp(1f), look.shadow) }
+                    val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; shade(this) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
                 var y = timeBase - tSize * cap - nameToTime
@@ -345,7 +356,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val sw = dp(4f)
         val r = RectF(sw / 2 + dp(1f), sw / 2 + dp(1f), sizePx - sw / 2 - dp(1f), sizePx - sw / 2 - dp(1f))
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND }
-        if (look.shadow != 0) p.setShadowLayer(dp(1.5f), 0f, dp(0.5f), look.shadow)
+        shade(p)
         p.color = if (look.light) 0x33000000 else 0x4DFFFFFF
         c.drawOval(r, p)
         p.color = colour
@@ -407,7 +418,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         // on a light wallpaper a white cloud would vanish: grey it and give everything a soft edge
         val onLight = look.light && look.shadow != 0
         val cloud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (onLight) 0xFF9AA3B0.toInt() else Color.WHITE }
-        if (onLight) for (pp in listOf(sun, moon, cloud)) pp.setShadowLayer(u * 0.8f, 0f, u * 0.3f, 0x59000000)
+        if (onLight && !look.press) for (pp in listOf(sun, moon, cloud)) pp.setShadowLayer(u * 0.8f, 0f, u * 0.3f, 0x59000000)
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(170, 215, 255); strokeWidth = 1.6f * u; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
         fun cloudAt(dy: Float) {
             val path = Path()

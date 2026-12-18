@@ -13,6 +13,20 @@
         <item name="android:maxLines">1</item>
     </style>
 
+    <!-- The same line on a solid picture theme: no shadow -->
+    <style name="WxLine.NoShadow">
+        <item name="android:shadowColor">#00000000</item>
+        <item name="android:shadowRadius">0</item>
+    </style>
+
+    <!-- Grid Notes: letterpress, a crisp white line just below the text -->
+    <style name="WxLine.Press">
+        <item name="android:shadowColor">#F2FFFFFF</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">2</item>
+        <item name="android:shadowRadius">1</item>
+    </style>
+
     <style name="Cell">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>

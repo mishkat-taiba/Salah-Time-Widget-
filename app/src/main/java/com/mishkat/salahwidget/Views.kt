@@ -51,11 +51,17 @@ class TabIcon(context: Context, private val kind: String, var color: Int) : View
                 c.drawPath(cloud, p)
             }
             "gear" -> {
-                c.drawCircle(12f, 12f, 3.2f, p)
+                // a cog: eight square teeth on a ring, and the hole in the middle (rays alone read as a sun)
+                val cog = Path()
                 for (i in 0 until 8) {
-                    val a = Math.toRadians(i * 45.0)
-                    c.drawLine(12f + 6.4f * cos(a).toFloat(), 12f + 6.4f * sin(a).toFloat(), 12f + 9.2f * cos(a).toFloat(), 12f + 9.2f * sin(a).toFloat(), p)
+                    val a = i * Math.PI / 4
+                    fun pt(r: Float, da: Double) = (12f + r * cos(a + da).toFloat()) to (12f + r * sin(a + da).toFloat())
+                    val pts = listOf(pt(7.0f, -0.30), pt(9.6f, -0.19), pt(9.6f, 0.19), pt(7.0f, 0.30))
+                    pts.forEachIndexed { k, (x, y) -> if (i == 0 && k == 0) cog.moveTo(x, y) else cog.lineTo(x, y) }
                 }
+                cog.close()
+                c.drawPath(cog, p)
+                c.drawCircle(12f, 12f, 3.0f, p)
             }
             "back" -> c.drawPath(Path().apply { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }, p)
             "next" -> c.drawPath(Path().apply { moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f) }, p)

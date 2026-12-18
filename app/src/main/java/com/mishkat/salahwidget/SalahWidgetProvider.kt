@@ -94,6 +94,16 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
         /** Below this strength a section counts as see-through: its ink follows the wallpaper. */
         private const val CLEAR = 30
+
+        /**
+         * The layout with this theme's text shadow: the soft dark one (as drawn) for Clear and Smoked Glass,
+         * none for the solid picture themes, letterpress for Grid Notes. Widgets cannot change a shadow while running.
+         */
+        fun shadowLayout(context: Context, base: Int, theme: Int): Int {
+            val suffix = when (theme) { THEME_CLEAR, THEME_GLASS -> return base; Motifs.PAPER -> "_lp"; else -> "_ns" }
+            val name = context.resources.getResourceEntryName(base) + suffix
+            return context.resources.getIdentifier(name, "layout", context.packageName).takeIf { it != 0 } ?: base
+        }
         /** "Keep key info readable": below KEY_MIN the bar gets a KEY_SHADE panel. */
         private const val KEY_MIN = 15
         private const val KEY_SHADE = 18
@@ -181,7 +191,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
         /** The 4x3, 4x2 and 4x1 widgets: the same parts, with the sections chosen for each. */
         private fun buildMain(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs, kind: Kind): RemoteViews {
-            val layout = when (prefs.font) { 1 -> R.layout.widget_light; 2 -> R.layout.widget_condensed; 3 -> R.layout.widget_serif; 4 -> R.layout.widget_mono; else -> R.layout.widget }
+            val layout = shadowLayout(context, when (prefs.font) { 1 -> R.layout.widget_light; 2 -> R.layout.widget_condensed; 3 -> R.layout.widget_serif; 4 -> R.layout.widget_mono; else -> R.layout.widget }, prefs.widgetThemeResolved)
             val v = RemoteViews(context.packageName, layout)
             val now = System.currentTimeMillis()
             val s = Schedule.at(now, prefs)

@@ -47,10 +47,10 @@ object Motifs {
         val rnd = Random(1448)
         val p = fill()
         // a 1x1 gets a floor of stars spread over more of its box, not a share of a big widget's count
-        val count = if (small) 26 else (46 * (w * h) / (360f * 400f * u * u)).toInt().coerceIn(26, 46)
+        val count = if (small) 40 else (90 * (w * h) / (360f * 400f * u * u)).toInt().coerceIn(50, 90)
         repeat(count) {
-            val fx = 1f - rnd.nextDouble().pow(1.8).toFloat() * (if (small) 0.95f else 0.75f)
-            val fy = rnd.nextDouble().pow(1.8).toFloat() * (if (small) 0.85f else 0.6f)
+            val fx = 1f - rnd.nextDouble().pow(1.5).toFloat() * (if (small) 0.95f else 0.9f)
+            val fy = rnd.nextDouble().pow(1.5).toFloat() * (if (small) 0.9f else 0.75f)
             val near = (fx - 0.25f).coerceAtLeast(0f) * (1f - fy)
             val size = (0.6f + rnd.nextFloat() * (if (rnd.nextInt(9) == 0) 1.6f else 0.8f)) * u * 0.7f
             p.color = argb(0xFFFAEB, fa * (0.25f + 0.6f * near * rnd.nextFloat()))
