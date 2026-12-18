@@ -130,8 +130,8 @@ object OtherWidgets {
             v.setTextViewText(R.id.h_month, Arabic.MONTHS[h.second])
             v.setTextViewText(R.id.h_day, Arabic.digits(h.first))
             v.setTextViewText(R.id.h_year, Arabic.digits(h.third))
-            // Arabic set a little larger, to match the Latin in weight
-            size(v, R.id.h_month, 0.18f * side); size(v, R.id.h_day, 0.38f * side); size(v, R.id.h_year, 0.16f * side)
+            // Arabic lines are much taller than Latin ones at the same size, so the three lines are set smaller to fit the box, year included
+            size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.29f * side); size(v, R.id.h_year, 0.13f * side)
         } else {
             size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.40f * side); size(v, R.id.h_year, 0.15f * side)
             v.setTextViewText(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
