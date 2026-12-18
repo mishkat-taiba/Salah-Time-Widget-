@@ -221,6 +221,9 @@ open class SettingsActivity : Activity() {
         val c4 = ui.card(col)
         ui.stepRow(c4, "Duha after sunrise", prefs.duhaMinutes, 5, 60, " min") { prefs.duhaMinutes = it }
         ui.navRow(c4, "Fine-tune times", caption = "Move any time by a few minutes") { open("finetune") }
+        val c5 = ui.card(col, Tok.GAP)
+        ui.switchRow(c5, "Show forbidden times", prefs.showForbidden,
+            info = "The times when prayer is forbidden: from sunrise until the sun is a spear's length up (Duha), the five minutes before the sun's zenith, and the fifteen minutes before sunset. The Today screen shows a notice during them and lists them under the day's times.") { prefs.showForbidden = it }
     }
 
     private fun quick(col: LinearLayout) {
@@ -524,9 +527,9 @@ open class SettingsActivity : Activity() {
             if (!ready) row.alpha = 0.5f
             if (i > 0 && ready && row is LinearLayout) {
                 val on = playing == i
-                val btn = TextView(this).apply {
-                    text = if (on) "\u25A0" else "\u25B6"; textSize = if (on) 13f else 14f; gravity = android.view.Gravity.CENTER
-                    setTextColor(if (on) ui.p.accent else ui.p.text); background = ui.oval(ui.p.ctrl)
+                val dark = Tone.contrast(ui.p.accent, Color.BLACK) >= Tone.contrast(ui.p.accent, Color.WHITE)
+                val btn = View(this).apply {
+                    background = PlayIcon(on, ui.p.text, ui.p.accent, if (dark) 0xFF111111.toInt() else Color.WHITE)
                     contentDescription = if (on) "Stop $name" else "Play $name"; isClickable = true
                     setOnClickListener { if (playing == i) stopPreview() else preview(i); render() }
                 }
@@ -535,7 +538,7 @@ open class SettingsActivity : Activity() {
         }
         val d = ui.card(col, Tok.GAP)
         ui.switchRow(d, "Dua after the adhan", prefs.adhanDua, "Shown in the adhan notification") { prefs.adhanDua = it }
-        ui.caption(col, "Tap a voice to choose it and hear it; ▶ plays it again, ■ stops it. The recording plays in full at each adhan. For now the same adhan plays at Fajr, without the Fajr words.")
+        ui.caption(col, "Tap a voice to choose it and hear it; its button plays or stops it. The recording plays in full at each adhan. For now the same adhan plays at Fajr, without the Fajr words.")
     }
 
     /** Per prayer: what will sound and when, then changes prayer by prayer, then the other reminders due. */

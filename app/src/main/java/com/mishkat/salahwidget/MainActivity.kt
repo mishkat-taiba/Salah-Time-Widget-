@@ -221,6 +221,20 @@ class MainActivity : Activity(), SensorEventListener {
         ui.pager(col, label, "Previous day", "Next day", { day--; render() }, { day++; render() }, { day = todayEd; render() })
 
         val pts = PrayerCalc.allOfDay(day, prefs)
+        // Forbidden times: a notice while one is on, and the screen redraws when it starts or ends
+        val forbidden = if (prefs.showForbidden) PrayerCalc.forbidden(day, prefs) else emptyList()
+        if (day == todayEd && forbidden.isNotEmpty()) {
+            forbidden.firstOrNull { now in it.from until it.to }?.let { f ->
+                val c = ui.card(col)
+                c.background = ui.round((ui.p.accent and 0xFFFFFF) or (0x2E shl 24), Tok.RADIUS)
+                c.setPadding(ui.px(16), ui.px(12), ui.px(16), ui.px(12))
+                c.addView(ui.text("Forbidden time · until ${Fmt.time(this, f.to)}", Tok.BODY, ui.p.accent))
+                c.addView(ui.text(f.name, Tok.LABEL, ui.p.muted), ui.lp().apply { topMargin = ui.px(2) })
+            }
+            (forbidden.flatMap { listOf(it.from, it.to) }.filter { it > now }.minOrNull())?.let { next ->
+                col.postDelayed({ if (!isFinishing && day == PrayerCalc.today(System.currentTimeMillis())) render() }, next - now + 500)
+            }
+        }
         run {
             // The dial on every day. Today: live, with the sun now and the next prayer. Other days: that day's daylight.
             val isToday = day == todayEd
@@ -253,6 +267,8 @@ class MainActivity : Activity(), SensorEventListener {
             row.addView(View(this).apply { if (p == current) background = ui.oval(ui.p.accent) },
                 0, LinearLayout.LayoutParams(ui.px(6), ui.px(6)).apply { marginEnd = ui.px(10) })
         }
+        if (forbidden.isNotEmpty())
+            ui.caption(col, "Forbidden times: " + forbidden.joinToString(" · ") { "${Fmt.time(this, it.from)}–${Fmt.time(this, it.to)}" })
         ui.accentLink(col, "Prepare for the next prayer") { sub = "prepare"; render() }
         ui.accentLink(col, "Whole month") { month = YearMonth.from(date); sub = "month"; render() }
     }

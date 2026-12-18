@@ -148,6 +148,29 @@ object PrayerCalc {
         )
     }
 
+    /** A time when prayer is forbidden: at sunrise, at the zenith, and before sunset. */
+    data class Forbidden(val name: String, val from: Long, val to: Long)
+
+    /**
+     * The three forbidden times of a day: from sunrise until Duha (the sun a spear's length up), the five minutes
+     * before solar noon (the zenith), and the fifteen minutes before sunset. Taken before any fine-tuning.
+     */
+    fun forbidden(epochDay: Long, prefs: Prefs): List<Forbidden> {
+        val lat = prefs.lat * RAD; val lng = prefs.lng
+        val base = epochDay * DAY
+        fun ms(h: Double): Double = base + h * 3_600_000.0
+        val noon = noonHours(epochDay, lng)
+        val hz = horizon(prefs)
+        val sunrise = roundUp(ms(event(epochDay, lat, lng, -1) { hz } ?: (noon - 6.0)))
+        val sunset = roundUp(ms(event(epochDay, lat, lng, 1) { hz } ?: (noon + 6.0)))
+        val zenith = roundUp(ms(noon))
+        return listOf(
+            Forbidden("Sunrise", sunrise, sunrise + prefs.duhaMinutes * 60_000L),
+            Forbidden("Zenith", zenith - 5 * 60_000L, zenith),
+            Forbidden("Before sunset", sunset - 15 * 60_000L, sunset)
+        )
+    }
+
     /** Today's Fajr under one authority, before fine-tuning, for the choice list. */
     fun fajrWith(epochDay: Long, prefs: Prefs, m: Method): Long? =
         event(epochDay, prefs.lat * RAD, prefs.lng, -1) { m.fajr }?.let { roundUp(epochDay * DAY + it * 3_600_000.0) }

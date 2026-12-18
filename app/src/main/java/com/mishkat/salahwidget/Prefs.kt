@@ -429,6 +429,11 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var monthGreg: Boolean
         get() = p.getBoolean(rk("month_greg"), false)
         set(v) = p.edit().putBoolean(wk("month_greg"), v).apply()
+    /** Show the forbidden times to pray (sunrise, zenith, before sunset) in the app. */
+    var showForbidden: Boolean
+        get() = p.getBoolean("show_forbidden", true)
+        set(v) = p.edit().putBoolean("show_forbidden", v).apply()
+
     /** Months away from the current one on the month widget (its arrows); 0 is this month. */
     var monthOffset: Int
         get() = p.getInt(rk("month_step"), 0)

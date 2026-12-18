@@ -286,3 +286,35 @@ class MoonView(context: Context, private val p: Palette, private val hijriDay: I
         }
     }
 }
+
+
+/**
+ * The play / stop button of the Adhan voice page: a thin ring with a rounded triangle (play), or a filled
+ * gold disc with a rounded square (stop), drawn the same on every phone.
+ */
+class PlayIcon(private val playing: Boolean, private val ink: Int, private val accent: Int, private val onAccent: Int) : android.graphics.drawable.Drawable() {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds; val s = b.width().coerceAtMost(b.height()).toFloat()
+        val cx = b.exactCenterX(); val cy = b.exactCenterY(); val r = s / 2f
+        if (playing) {
+            p.style = android.graphics.Paint.Style.FILL; p.color = accent
+            c.drawCircle(cx, cy, r, p)
+            p.color = onAccent
+            val q = s * 0.15f
+            c.drawRoundRect(android.graphics.RectF(cx - q, cy - q, cx + q, cy + q), s * 0.04f, s * 0.04f, p)
+        } else {
+            p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = s * 0.045f; p.color = (ink and 0xFFFFFF) or (0x59 shl 24)
+            c.drawCircle(cx, cy, r - p.strokeWidth, p)
+            // a play triangle, its corners softened, set a little right of centre so it looks centred
+            p.style = android.graphics.Paint.Style.FILL_AND_STROKE; p.strokeJoin = android.graphics.Paint.Join.ROUND
+            p.strokeWidth = s * 0.05f; p.color = ink
+            val h = s * 0.30f; val w = h * 0.9f; val x0 = cx - w * 0.4f
+            val tri = android.graphics.Path().apply { moveTo(x0, cy - h / 2); lineTo(x0 + w, cy); lineTo(x0, cy + h / 2); close() }
+            c.drawPath(tri, p)
+        }
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
