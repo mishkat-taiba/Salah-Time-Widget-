@@ -48,6 +48,7 @@ open class SettingsActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        stopPreview()
         SalahWidgetProvider.refreshAll(this)
         Alerts.schedule(applicationContext)
         val app = applicationContext
@@ -66,7 +67,28 @@ open class SettingsActivity : Activity() {
     private var scrollView: android.widget.ScrollView? = null
     private var scrollPage: String? = null
 
+    /** A recording being heard on the Adhan voice page: which voice, and its player. */
+    private var player: android.media.MediaPlayer? = null
+    private var playing = -1
+    private fun stopPreview() { player?.runCatching { stop(); release() }; player = null; playing = -1 }
+    private fun preview(i: Int) {
+        stopPreview()
+        val uri = Alerts.rawUri(this, ADHAN_RAW[i]) ?: return
+        player = runCatching {
+            android.media.MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                setDataSource(this@SettingsActivity, uri)
+                setOnCompletionListener { stopPreview(); if (stack.last() == "voice") render() }
+                prepare(); start()
+            }
+        }.getOrNull()
+        if (player != null) playing = i
+    }
+
     private fun render() {
+        // leaving the Adhan voice page stops any recording being heard
+        if (stack.last() != "voice") stopPreview()
         // Redrawing the same page keeps its scroll position, so nothing jumps
         val keep = if (scrollPage == stack.last()) scrollView?.scrollY ?: 0 else 0
         ui = Ui(this); prefs = ui.prefs
@@ -495,12 +517,25 @@ open class SettingsActivity : Activity() {
         val c = ui.card(col)
         ADHAN_VOICES.forEachIndexed { i, name ->
             val ready = i == 0 || Alerts.rawUri(this, ADHAN_RAW[i]) != null
-            val row = ui.choiceRow(c, name, prefs.adhanVoice == i, if (!ready) "Not in this build" else ADHAN_PLACES[i].ifEmpty { null }) { if (ready) { prefs.adhanVoice = i; render() } }
+            // tapping a recorded voice chooses it and plays it; its button plays or stops it
+            val row = ui.choiceRow(c, name, prefs.adhanVoice == i, if (!ready) "Not in this build" else ADHAN_PLACES[i].ifEmpty { null }) {
+                if (ready) { prefs.adhanVoice = i; if (i > 0 && playing != i) preview(i); render() }
+            }
             if (!ready) row.alpha = 0.5f
+            if (i > 0 && ready && row is LinearLayout) {
+                val on = playing == i
+                val btn = TextView(this).apply {
+                    text = if (on) "\u25A0" else "\u25B6"; textSize = if (on) 13f else 14f; gravity = android.view.Gravity.CENTER
+                    setTextColor(if (on) ui.p.accent else ui.p.text); background = ui.oval(ui.p.ctrl)
+                    contentDescription = if (on) "Stop $name" else "Play $name"; isClickable = true
+                    setOnClickListener { if (playing == i) stopPreview() else preview(i); render() }
+                }
+                row.addView(btn, row.childCount - 1, LinearLayout.LayoutParams(ui.px(36), ui.px(36)).apply { marginEnd = ui.px(12) })
+            }
         }
         val d = ui.card(col, Tok.GAP)
         ui.switchRow(d, "Dua after the adhan", prefs.adhanDua, "Shown in the adhan notification") { prefs.adhanDua = it }
-        ui.caption(col, "The recording plays in full at each adhan. For now the same adhan plays at Fajr, without the Fajr words.")
+        ui.caption(col, "Tap a voice to choose it and hear it; ▶ plays it again, ■ stops it. The recording plays in full at each adhan. For now the same adhan plays at Fajr, without the Fajr words.")
     }
 
     /** Per prayer: what will sound and when, then changes prayer by prayer, then the other reminders due. */
