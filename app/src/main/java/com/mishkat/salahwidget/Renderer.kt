@@ -300,7 +300,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         return (dp(8f) - n.ascent() + n.descent() + dp(6f) + dp(10f) + dp(8f) - sm.ascent() + sm.descent()).toInt()
     }
 
-    fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String): Bitmap {
+    fun single(widthPx: Int, now: Long, from: Point, to: Point, iqama: Boolean, prefs: Prefs, fromLabel: String, toLabel: String,
+               forbidden: PrayerCalc.Forbidden? = null): Bitmap {
         val pad = sidePad
         val name = text(15f, ink, false)
         val h = singleHeightPx()
@@ -309,15 +310,36 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val top = -name.ascent()
         c.drawText(fromLabel, pad, top, name)
         c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
+        // during a forbidden time: a note in red between the two names, if it fits
+        if (forbidden != null) {
+            val note = text(14f, forbidRed, false)
+            val t = "Forbidden time"; val w = note.measureText(t)
+            val free = widthPx - 2 * pad - name.measureText(fromLabel) - name.measureText(toLabel)
+            if (w + dp(16f) <= free) c.drawText(t, (widthPx - w) / 2f, top, note)
+        }
         val barTop = top + name.descent() + dp(8f)
         val fill = look.fill
         val track = trackColor
         roundBar(c, pad, barTop, widthPx - pad, dp(10f), share(now, from.at, to.at), fill, track)
+        if (forbidden != null) redStretch(c, pad, barTop, widthPx - pad, dp(10f), from.at, to.at, forbidden)
         return bmp
     }
 
+    /** The red of a forbidden time: softer on dark themes, deeper on light ones. */
+    private val forbidRed: Int get() = if (look.light) 0xFFB8432F.toInt() else 0xFFE86A5C.toInt()
+
+    /** The part of a bar (spanning [from, to]) that falls in the forbidden time, drawn in red. */
+    private fun redStretch(c: Canvas, l: Float, t: Float, r: Float, h: Float, from: Long, to: Long, f: PrayerCalc.Forbidden) {
+        if (to <= from) return
+        val a = maxOf(from, f.from); val b = minOf(to, f.to)
+        if (b <= a) return
+        fun x(ms: Long) = l + (r - l) * ((ms - from).toFloat() / (to - from))
+        val x0 = x(a); val x1 = maxOf(x(b), x0 + h)
+        c.drawRoundRect(RectF(x0, t, minOf(x1, r), t + h), h / 2, h / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = forbidRed })
+    }
+
     /** Stages: names over even sections, times under them. "Next" and the countdown are views above it. */
-    fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean): Bitmap {
+    fun stages(widthPx: Int, now: Long, pts: List<Point>, nextIdx: Int, prefs: Prefs, h24: Boolean, forbidden: PrayerCalc.Forbidden? = null): Bitmap {
         val pad = sidePad
         val inner = widthPx - 2 * pad
         val nameDone = text(15f, ink, false)
@@ -343,6 +365,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             val l = xAt(i) + if (i == 0) 0f else gap / 2
             val r = xAt(i + 1) - if (i == seg - 1) 0f else gap / 2
             roundBar(c, l, barTop, r, dp(10f), share(now, pts[i].at, pts[i + 1].at), look.fill, trackColor)
+            if (forbidden != null) redStretch(c, l, barTop, r, dp(10f), pts[i].at, pts[i + 1].at, forbidden)
         }
         val ty = barTop + dp(10f) + dp(8f) - small.ascent()
         pts.forEachIndexed { i, p -> place(small, fmt(p.at, h24), i, ty) }

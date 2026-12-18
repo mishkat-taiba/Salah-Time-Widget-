@@ -188,7 +188,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val midnightLocal = java.time.LocalDate.ofEpochDay(d + 1).atStartOfDay(Zones.current).toInstant().toEpochMilli()
             // the 1x1 ring switches from hours and minutes to a ticking minutes-and-seconds an hour before
             val hourBefore = pts.map { it.at - 3_600_000L } + iqamaEnds.map { it - 3_600_000L }
-            return (pts.map { it.at } + iqamaEnds + midnightLocal + hourBefore).filter { it > now }.minOrNull()
+            // the widgets change look as a forbidden time starts and ends
+            val forbid = (d..d + 1).flatMap { PrayerCalc.forbidden(it, prefs) }.flatMap { listOf(it.from, it.to) }
+            return (pts.map { it.at } + iqamaEnds + midnightLocal + hourBefore + forbid).filter { it > now }.minOrNull()
         }
 
         private fun build(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews =
@@ -429,6 +431,8 @@ open class SalahWidgetProvider : AppWidgetProvider() {
 
             // The bar
             val elapsedBase = { target: Long -> SystemClock.elapsedRealtime() + (target - now) }
+            // a forbidden time now (sunrise, zenith, before sunset), if shown: a note and the stretch in red
+            val forbidNow = if (prefs.showForbidden) PrayerCalc.forbidden(PrayerCalc.today(now), prefs).firstOrNull { now >= it.from && now < it.to } else null
             if (s.stages != null) {
                 v.setInt(R.id.panel_bg, "setColorFilter", panelColor)
                 v.setViewVisibility(R.id.head_row, View.VISIBLE)
@@ -438,7 +442,15 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setTextViewText(R.id.cd_label_t, "in")
                 v.setChronometer(R.id.chrono_t, elapsedBase(s.stages[s.stageNext].at), null, true)
                 v.setChronometerCountDown(R.id.chrono_t, true)
-                v.setImageViewBitmap(R.id.bar_img, rBar.stages(barPx, now, s.stages, s.stageNext, prefs, h24))
+                v.setImageViewBitmap(R.id.bar_img, rBar.stages(barPx, now, s.stages, s.stageNext, prefs, h24, forbidNow))
+                if (forbidNow != null) {
+                    // the headline says so, counting down to its end, in red
+                    val red = if (barLook.light) 0xFFB8432F.toInt() else 0xFFE86A5C.toInt()
+                    v.setTextViewText(R.id.head_next, "Forbidden time")
+                    v.setTextViewText(R.id.cd_label_t, "ends in")
+                    v.setChronometer(R.id.chrono_t, elapsedBase(forbidNow.to), null, true)
+                    v.setTextColor(R.id.head_next, red); v.setTextColor(R.id.cd_label_t, red); v.setTextColor(R.id.chrono_t, red)
+                }
             } else {
                 val iq = s.iqamaFor != null
                 val from = if (iq) s.iqamaFor!! else s.from
@@ -447,7 +459,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setInt(R.id.panel_bg, "setColorFilter", panelColor)
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
-                v.setImageViewBitmap(R.id.bar_img, rBar.single(barPx, now, from, to, iq, prefs, fromLabel, to.name))
+                v.setImageViewBitmap(R.id.bar_img, rBar.single(barPx, now, from, to, iq, prefs, fromLabel, to.name, forbidNow))
                 v.setTextViewText(R.id.foot_from, hm(from.at))
                 v.setTextViewText(R.id.foot_to, hm(to.at))
                 v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
@@ -482,6 +494,10 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             for (t in intArrayOf(R.id.head_next, R.id.fast_time)) v.setTextColor(t, barLook.ink)
             for (t in intArrayOf(R.id.cd_label_t, R.id.chrono_t)) v.setTextColor(t, barLook.fill)
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.fast_label)) v.setTextColor(t, barLook.inkSoft)
+            if (forbidNow != null && s.stages != null) {
+                val red = if (barLook.light) 0xFFB8432F.toInt() else 0xFFE86A5C.toInt()
+                for (t in intArrayOf(R.id.head_next, R.id.cd_label_t, R.id.chrono_t)) v.setTextColor(t, red)
+            }
             // One size for everything in the bar panel
             for (t in intArrayOf(R.id.foot_from, R.id.foot_to, R.id.head_next, R.id.cd_label_t, R.id.chrono_t, R.id.cd_label_b, R.id.chrono_b))
                 v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, BODY * scale)
