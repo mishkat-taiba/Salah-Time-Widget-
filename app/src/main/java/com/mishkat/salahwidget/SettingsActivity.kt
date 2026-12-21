@@ -489,7 +489,7 @@ open class SettingsActivity : Activity() {
         val c = ui.card(col)
         val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("")
         ui.navRow(c, "Version", v ?: "") {}
-        ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo. The red and white twilight settings use provisional values until checked against a scholarly reference.")
+        ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo.")
     }
 
     private fun notifications(col: LinearLayout) {

@@ -377,7 +377,6 @@ class MainActivity : Activity(), SensorEventListener {
         ui.accentLink(col, "Find a mosque") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${prefs.lat},${prefs.lng}?q=mosque"))) }
         }
-        ui.caption(col, "Sunnah wording to be reviewed.")
     }
 
     private fun here(): Location = Here.last(this) ?: Location("prefs").apply { latitude = prefs.lat; longitude = prefs.lng }

@@ -52,7 +52,7 @@ const val DEFAULT_IQAMA_COLOR = 0xFF7BE3B0.toInt()
 val FONT_NAMES = listOf("Default", "Light", "Condensed", "Serif", "Monospace")
 val FONT_FAMILIES = listOf("sans-serif", "sans-serif-light", "sans-serif-condensed", "serif", "monospace")
 
-/** Isha choices beyond the authorities: by twilight. Angles are provisional, pending a scholarly reference. */
+/** Isha choices beyond the authorities: by twilight. */
 const val ISHA_RED = "RED"
 const val ISHA_WHITE = "WHITE"
 const val RED_TWILIGHT_ANGLE = 15.0

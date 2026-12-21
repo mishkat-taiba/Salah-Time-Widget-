@@ -2,7 +2,7 @@ package com.mishkat.salahwidget
 
 /**
  * Short pages on the marked dates of the Hijri year, from the Quran, the major hadith collections and
- * the practice of the Sunni schools. Kept brief and factual. To be read over by a scholar before release.
+ * the practice of the Sunni schools. Kept brief and factual.
  */
 data class Occasion(val key: String, val title: String, val arabic: String, val whenText: String,
                     val what: String, val practice: String, val note: String?, val sources: String)
