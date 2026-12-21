@@ -633,14 +633,15 @@ class Ui(val a: Activity) {
      * [size] is BODY for Today and LABEL for the month. Never wraps.
      */
     fun tableRow(card: LinearLayout, cells: List<String>, first: Int, size: Float, plate: Boolean = false,
-                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false, col: Int = 0, pad: Int = 10, cols: List<Int>? = null): LinearLayout {
+                 header: Boolean = false, dimFrom: Int = 99, dim: Boolean = false, col: Int = 0, pad: Int = 10, cols: List<Int>? = null,
+                 centre: Boolean = false): LinearLayout {
         val row = horizontal().apply { minimumHeight = px(if (header) 32 else Tok.LIST_ROW); setPadding(px(pad), 0, px(pad), 0) }
         if (plate) row.background = round(p.plate, Tok.PLATE)
         cells.forEachIndexed { i, v ->
             val c = when { header -> p.muted; dim || i >= dimFrom -> p.muted; else -> p.text }
             val t = text(v, if (header) Tok.CAPTION else size, c).apply {
                 fontFeatureSettings = "tnum"
-                gravity = if (i == 0) Gravity.START else Gravity.END
+                gravity = if (i == 0) Gravity.START else if (centre) Gravity.CENTER_HORIZONTAL else Gravity.END
             }
             when {
                 i == 0 && first == 0 -> row.addView(t, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
