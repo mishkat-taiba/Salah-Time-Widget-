@@ -191,7 +191,7 @@ object PrayerCalc {
         if (!prefs.ishaFixed) return null
         val angle = if (prefs.maghribEndsWhite) WHITE_TWILIGHT_ANGLE else RED_TWILIGHT_ANGLE
         val h = event(epochDay, prefs.lat * RAD, prefs.lng, 1) { angle } ?: return null
-        return Point("maghribend", "Maghrib ends", roundUp(epochDay * DAY + h * 3_600_000.0), false)
+        return Point("maghribend", "Shafaq", roundUp(epochDay * DAY + h * 3_600_000.0), false)
     }
 
     /** Every time of one day, in order: the seven, Maghrib ends if any, then that evening's night points. */

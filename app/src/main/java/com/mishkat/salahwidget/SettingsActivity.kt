@@ -217,7 +217,7 @@ open class SettingsActivity : Activity() {
         ui.segRow(c2, "Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0, "Standard: Shafi'i, Maliki, Hanbali") { prefs.hanafiAsr = it == 1 }
         ui.navRow(c2, "Isha begins", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
         if (prefs.ishaFixed) {
-            ui.segRow(c2, "Maghrib ends at", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Twilight that ends Maghrib. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
+            ui.segRow(c2, "Shafaq", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Maghrib ends; Isha begins. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
         }
         ui.section(col, "Ramadan and night")
         val c3 = ui.card(col)
