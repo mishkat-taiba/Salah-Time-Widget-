@@ -297,13 +297,21 @@ class Ui(val a: Activity) {
 
     /** ‹ label ›: moves through days or months. Tapping the label goes back to now. */
     fun pager(col: LinearLayout, label: String, prevDesc: String, nextDesc: String, onPrev: () -> Unit, onNext: () -> Unit, onLabel: () -> Unit) {
-        val row = horizontal().apply { minimumHeight = px(Tok.ROW) }
-        row.addView(roundButton("\u2039", prevDesc, onPrev).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0 })
-        row.addView(text(label, Tok.BODY, p.text, medium = true, lines = 2).apply { gravity = Gravity.CENTER; setOnClickListener { onLabel() } },
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(roundButton("\u203A", nextDesc, onNext))
+        // one plain arrow either side of the label, close to it; each tappable over 48 dp
+        val row = horizontal().apply { minimumHeight = px(Tok.ROW); gravity = Gravity.CENTER }
+        fun arrow(kind: String, desc: String, onClick: () -> Unit) = android.widget.FrameLayout(a).apply {
+            addView(TabIcon(a, kind, p.text), android.widget.FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER))
+            contentDescription = desc; isClickable = true; isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        row.addView(arrow("back", prevDesc, onPrev), LinearLayout.LayoutParams(px(48), px(48)))
+        row.addView(text(label, Tok.BODY, p.text, medium = true, lines = 2).apply {
+            gravity = Gravity.CENTER; setPadding(px(4), 0, px(4), 0); setOnClickListener { onLabel() }
+        }, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(arrow("next", nextDesc, onNext), LinearLayout.LayoutParams(px(48), px(48)))
         col.addView(row, lp().apply { bottomMargin = px(4) })
     }
+
 
     fun subtitle(col: LinearLayout, s: CharSequence) {
         col.addView(text(s, Tok.LABEL, p.muted, lines = 4).apply { setPadding(0, px(2), 0, px(10)) }, lp())
