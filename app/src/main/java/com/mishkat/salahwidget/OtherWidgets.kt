@@ -232,4 +232,72 @@ object OtherWidgets {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         return v
     }
+
+    /**
+     * The day's duʿāʾ. On the home screen the duʿāʾ sits in a list, so a long one scrolls under the fixed
+     * heading; the list's fading edge and scroll bar show there is more. The app's preview shows a still copy.
+     */
+    fun dua(context: Context, manager: AppWidgetManager, id: Int, prefs: Prefs): RemoteViews {
+        val b = base(context, manager, id, prefs, R.layout.widget_dua, 300, 200)
+        val v = b.v
+        val t = DailyDua.today(context)
+        v.setTextColor(R.id.d_head, b.ink.fill)
+        v.setTextViewText(R.id.d_tag, t.label)
+        v.setTextColor(R.id.d_tag, b.ink.inkSoft)
+        val openIntent = Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "today")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        v.setOnClickPendingIntent(R.id.d_head_row, PendingIntent.getActivity(context, 6000 + id, openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        val placed = !SalahWidgetProvider.previewing && runCatching { manager.getAppWidgetInfo(id) }.getOrNull() != null
+        if (placed) {
+            val item = SalahWidgetProvider.shadowLayout(context, R.layout.widget_dua_item, prefs.widgetThemeResolved)
+            // the address changes with the duʿāʾ and the colours, so the list is made again when either changes
+            val svc = Intent(context, DuaListService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra("layout", item).putExtra("ink", b.ink.ink).putExtra("soft", b.ink.inkSoft)
+            svc.data = android.net.Uri.parse("mawqut://dua/$id/${t.dua.id}/$item/${b.ink.ink}/${b.ink.inkSoft}")
+            v.setRemoteAdapter(R.id.d_list, svc)
+            // a tap on the duʿāʾ opens it in the Sunnah tab
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            v.setPendingIntentTemplate(R.id.d_list, PendingIntent.getActivity(context, 6500 + id, openIntent, flags))
+            v.setViewVisibility(R.id.d_list, View.VISIBLE)
+            v.setViewVisibility(R.id.d_static, View.GONE)
+        } else {
+            v.setViewVisibility(R.id.d_list, View.GONE)
+            v.setViewVisibility(R.id.d_static, View.VISIBLE)
+            v.setTextViewText(R.id.s_ar, t.dua.ar); v.setTextViewText(R.id.s_tr, t.dua.tr)
+            v.setTextViewText(R.id.s_en, t.dua.en); v.setTextViewText(R.id.s_src, t.dua.src)
+            for (tv in listOf(R.id.s_ar, R.id.s_en)) v.setTextColor(tv, b.ink.ink)
+            for (tv in listOf(R.id.s_tr, R.id.s_src)) v.setTextColor(tv, b.ink.inkSoft)
+        }
+        return v
+    }
+}
+
+/** Feeds the duʿāʾ widget's list: one item, the day's duʿāʾ, in the widget's colours. */
+class DuaListService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): android.widget.RemoteViewsService.RemoteViewsFactory = Factory(applicationContext, intent)
+
+    private class Factory(val context: Context, val intent: Intent) : android.widget.RemoteViewsService.RemoteViewsFactory {
+        private var dua: Dua? = null
+        override fun onCreate() {}
+        override fun onDataSetChanged() { dua = DailyDua.today(context).dua }
+        override fun onDestroy() {}
+        override fun getCount() = if (dua == null) 0 else 1
+        override fun getViewAt(position: Int): RemoteViews {
+            val d = dua ?: DailyDua.today(context).dua
+            val v = RemoteViews(context.packageName, intent.getIntExtra("layout", R.layout.widget_dua_item))
+            val ink = intent.getIntExtra("ink", 0xFFFFFFFF.toInt()); val soft = intent.getIntExtra("soft", 0xB3FFFFFF.toInt())
+            v.setTextViewText(R.id.i_ar, d.ar); v.setTextViewText(R.id.i_tr, d.tr)
+            v.setTextViewText(R.id.i_en, d.en); v.setTextViewText(R.id.i_src, d.src)
+            v.setTextColor(R.id.i_ar, ink); v.setTextColor(R.id.i_en, ink)
+            v.setTextColor(R.id.i_tr, soft); v.setTextColor(R.id.i_src, soft)
+            v.setOnClickFillInIntent(R.id.i_root, Intent())
+            return v
+        }
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 1
+        override fun getItemId(position: Int) = position.toLong()
+        override fun hasStableIds() = true
+    }
 }

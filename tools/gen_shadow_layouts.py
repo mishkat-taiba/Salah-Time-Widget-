@@ -5,7 +5,7 @@
 The originals keep the soft dark shadow (Clear and Smoked Glass). Run after editing a widget layout."""
 import re, pathlib
 res = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/res/layout"
-BASES = ["widget", "widget_light", "widget_condensed", "widget_serif", "widget_mono", "widget_ring", "widget_hijri", "widget_month"]
+BASES = ["widget", "widget_light", "widget_condensed", "widget_serif", "widget_mono", "widget_ring", "widget_hijri", "widget_month", "widget_dua", "widget_dua_item"]
 ATTR = re.compile(r'\n\s*android:shadow(Color|Dx|Dy|Radius)="[^"]*"')
 LP = '\n{ind}android:shadowColor="#F2FFFFFF"\n{ind}android:shadowDx="0"\n{ind}android:shadowDy="2"\n{ind}android:shadowRadius="1"'
 for base in BASES:

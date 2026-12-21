@@ -29,7 +29,7 @@ object Alerts {
     const val ACTION = "com.mishkat.salahwidget.ALERT"
     const val ACTION_ONCE = "com.mishkat.salahwidget.ONCE"
     /** The supplication after the adhan (Sahih al-Bukhari 614). */
-    private const val DUA = "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ"
+    private val DUA = SunnahText.WASILA.ar
 
 
     /** Everything due from now through the next day and a half. */
@@ -44,7 +44,7 @@ object Alerts {
             for (p in day.filter { it.salah }) {
                 val iq = p.at + prefs.iqama(p.key) * 60_000L
                 if (prefs.notifyOn && prefs.alertMode(p.key) < 2)
-                    out += Alert(p.at, "adhan", p.key, p.name, "Sunnah: ${Sunnah.of(p.key, p.name == "Jumu'ah")}" +
+                    out += Alert(p.at, "adhan", p.key, p.name, "Sunnah: ${SunnahText.line(p.key, p.name == "Jumu'ah", prefs.madhhab)}" +
                         if (prefs.adhanDua) "\n\n$DUA" else "")
                 val before = prefs.beforeAdhan(p.key)
                 if (prefs.notifyOn && before > 0)
@@ -59,8 +59,11 @@ object Alerts {
             if (prefs.notifyOn && friday) {
                 val jumuah = day[3].at
                 if (prefs.jumuahReminder > 0) out += Alert(jumuah - prefs.jumuahReminder * 60_000L, "jumuah", "dhuhr", "Jumu'ah", "Jumu'ah at ${hm(jumuah)}")
-                if (prefs.kahfReminder) out += Alert(day[2].at, "kahf", "", "Friday", "Surah al-Kahf")
+                // with the day's duʿāʾ on, al-Kahf is a line in that notification rather than a second one
+                if (prefs.kahfReminder && !prefs.duaNotify) out += Alert(day[2].at, "kahf", "", "Friday", "Surah al-Kahf")
             }
+            // Ḍuḥā has begun, with the day's duʿāʾ (its text is chosen when it fires)
+            if (prefs.notifyOn && prefs.duaNotify) out += Alert(day[2].at, "dua", "", "Ḍuḥā has begun", "Today's duʿāʾ")
             if (prefs.notifyOn && prefs.tahajjud) {
                 val last = PrayerCalc.nightTimes(d, prefs)[1].at + prefs.tahajjudOffset * 60_000L
                 out += Alert(last, "tahajjud", "", "Tahajjud", "The last third of the night has begun")
@@ -149,8 +152,33 @@ object Alerts {
     fun canNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    /** The day's duʿāʾ at Ḍuḥā: closed, one line of the meaning; opened, the whole duʿāʾ in Arabic and English. */
+    fun postDua(context: Context, dua: Dua? = null, label: String? = null) {
+        if (!canNotify(context)) return
+        channels(context)
+        val prefs = Prefs(context)
+        val t = if (dua != null) DailyDua.Today(dua, label ?: "") else DailyDua.today(context)
+        val friday = java.time.LocalDate.now(Zones.current).dayOfWeek.value == 5
+        val kahf = dua == null && friday && prefs.kahfReminder
+        val title = "Ḍuḥā has begun · " + (if (t.label.isNotEmpty()) t.label else "Today's duʿāʾ")
+        val body = t.dua.ar + "\n\n" + t.dua.en + (if (kahf) "\n\nRead Sūrat al-Kahf today." else "")
+        val open = PendingIntent.getActivity(context, 43, Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "today")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(context, CH_QUIET)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(t.dua.en)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify("dua".hashCode(), n)
+    }
+
     private fun notify(context: Context, a: Alert) {
         if (!canNotify(context)) return
+        if (a.kind == "dua") { postDua(context); return }
         channels(context)
         val prefs = Prefs(context)
         val channel = when {
@@ -161,7 +189,7 @@ object Alerts {
         val tab = if (a.kind == "adhan" || a.kind == "remind" || a.kind == "before") "prepare" else "prayers"
         val open = PendingIntent.getActivity(context, 41, Intent(context, MainActivity::class.java).putExtra("tab", tab)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = Notification.Builder(context, channel)
+        val b = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(a.title)
             .setContentText(a.text.substringBefore("\n"))
@@ -169,7 +197,13 @@ object Alerts {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (channel == CH_ADHAN || channel.startsWith("adhan_rec_")) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
-            .build()
+        if (a.kind == "adhan") {
+            // what to say after the adhan, one tap away
+            val after = PendingIntent.getActivity(context, 44, Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "adhan")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Duʿāʾ after adhan", after).build())
+        }
+        val n = b.build()
         context.getSystemService(NotificationManager::class.java).notify(a.kind.hashCode() + a.key.hashCode(), n)
     }
 

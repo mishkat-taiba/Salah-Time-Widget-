@@ -11,8 +11,8 @@ adb shell service call alarm 3 s16 Asia/Riyadh >/dev/null 2>&1
 adb shell settings put global auto_time_zone 0 >/dev/null 2>&1
 adb shell setprop persist.sys.timezone Asia/Riyadh >/dev/null 2>&1
 
-APP=(today:prayers: month:prayers:month prepare:prayers:prepare calendar:calendar: weather:weather: compare:weather:compare qibla:qibla:)
-SET=(home location city prayer quick fajr isha finetune iqama notify voice each upcoming silent widget font calendar weather model appearance backup about)
+APP=(today:prayers: month:prayers:month prepare:prayers:prepare sunnah:sunnah: sunnah-today:sunnah:today sunnah-adhan:sunnah:adhan sunnah-prayers:sunnah:prayers sunnah-dhikr:sunnah:dhikr sunnah-salam:sunnah:salam sunnah-night:sunnah:night sunnah-jumuah:sunnah:jumuah calendar:calendar: weather:weather: compare:weather:compare qibla:qibla:)
+SET=(home location city prayer madhhab quick fajr isha finetune iqama notify voice each upcoming silent widget font calendar weather model appearance backup about)
 
 shot() { # name
   adb exec-out screencap -p > "$OUT/$COND/$1.png"
@@ -49,7 +49,7 @@ run() { # condition size(unused) density fontscale theme
   done
   # Each widget's own settings, with its live preview: made-up ids standing for each kind
   k=0
-  for kind in full two one ring hijri month; do
+  for kind in full two one ring hijri month dua; do
     adb shell am force-stop $PKG
     adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((7 + k)) --ei qa_kind $k >/dev/null
     sleep 4

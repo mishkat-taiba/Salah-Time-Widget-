@@ -127,8 +127,13 @@ open class SalahWidgetProvider : AppWidgetProvider() {
         }.getOrDefault(false)
 
         /** This widget as it looks now, for the live preview in its settings. */
-        fun preview(context: Context, id: Int): RemoteViews =
-            build(context.applicationContext, AppWidgetManager.getInstance(context), id, Prefs(context.applicationContext, id))
+        fun preview(context: Context, id: Int): RemoteViews {
+            previewing = true
+            try { return build(context.applicationContext, AppWidgetManager.getInstance(context), id, Prefs(context.applicationContext, id)) }
+            finally { previewing = false }
+        }
+        /** True while drawing the app's preview: lists are drawn as still copies there. */
+        @Volatile var previewing = false
 
         /** Every widget on the home screen with its width in columns, for the app's list of widgets. */
         fun allIds(app: Context): List<Pair<Int, String>> {
@@ -147,8 +152,21 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(app)
             val prefs = Prefs(app)
             // each widget is drawn with its own settings
-            for (id in ids(app)) runCatching { manager.updateAppWidget(id, build(app, manager, id, Prefs(app, id))) }
+            for (id in ids(app)) runCatching {
+                val p = Prefs(app, id)
+                // the duʿāʾ widget is drawn again only when something in it changes: a redraw would scroll it back to the top
+                if (kindOf(app, id) == Kind.DUA) {
+                    val o = manager.getAppWidgetOptions(id)
+                    val key = listOf(DailyDua.today(app).dua.id, p.widgetThemeResolved, p.bgOpacity, p.look,
+                        o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)).joinToString("/")
+                    if (duaDrawn[id] == key) return@runCatching
+                    duaDrawn[id] = key
+                }
+                manager.updateAppWidget(id, build(app, manager, id, p))
+            }
         }
+        /** What each duʿāʾ widget last showed, so it is not redrawn (and scrolled back) every minute. */
+        private val duaDrawn = HashMap<Int, String>()
 
         /** Redraw every widget and come back at the next minute. */
         fun refreshAll(context: Context) {
@@ -198,6 +216,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 Kind.RING -> OtherWidgets.ring(context, manager, id, prefs)
                 Kind.HIJRI -> OtherWidgets.hijri(context, id, prefs)
                 Kind.MONTH -> OtherWidgets.month(context, manager, id, prefs)
+                Kind.DUA -> OtherWidgets.dua(context, manager, id, prefs)
                 else -> buildMain(context, manager, id, prefs, kind)
             }
 
@@ -514,6 +533,7 @@ enum class Kind(val cls: Class<*>, val title: String) {
     RING(RingWidget::class.java, "Next prayer"),
     HIJRI(HijriWidget::class.java, "Hijri date"),
     MONTH(MonthWidget::class.java, "Month"),
+    DUA(DuaWidget::class.java, "Today's duʿāʾ"),
 }
 
 class SalahWidgetTwo : SalahWidgetProvider()
@@ -521,3 +541,4 @@ class SalahWidgetOne : SalahWidgetProvider()
 class RingWidget : SalahWidgetProvider()
 class HijriWidget : SalahWidgetProvider()
 class MonthWidget : SalahWidgetProvider()
+class DuaWidget : SalahWidgetProvider()

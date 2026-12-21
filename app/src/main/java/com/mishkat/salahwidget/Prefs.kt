@@ -463,6 +463,25 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
         get() = p.getBoolean("adhan_dua", true)
         set(v) = p.edit().putBoolean("adhan_dua", v).apply()
 
+    /** The madhhab the Sunnah tab follows: 0 Ḥanafī, 1 Shāfiʿī, 2 Mālikī, 3 Ḥanbalī. */
+    var madhhab: Int
+        get() = p.getInt("madhhab", MADHHAB_SHAFII).coerceIn(0, 3)
+        set(v) = p.edit().putInt("madhhab", v.coerceIn(0, 3)).apply()
+    /** The day's duʿāʾ as a notification when Ḍuḥā begins. */
+    var duaNotify: Boolean
+        get() = p.getBoolean("n_dua", true)
+        set(v) = p.edit().putBoolean("n_dua", v).apply()
+    /** The prayer day the day's duʿāʾ was chosen for, and which one. */
+    var duaDay: Long
+        get() = p.getLong("dua_day", Long.MIN_VALUE)
+        set(v) = p.edit().putLong("dua_day", v).apply()
+    var duaId: String
+        get() = p.getString("dua_id", "") ?: ""
+        set(v) = p.edit().putString("dua_id", v).apply()
+    /** What is left of a set's cycle, so no duʿāʾ repeats until all have been shown. */
+    fun duaDeck(set: String): List<String> = (p.getString("dua_deck_$set", "") ?: "").split(',').filter { it.isNotEmpty() }
+    fun setDuaDeck(set: String, ids: List<String>) = p.edit().putString("dua_deck_$set", ids.joinToString(",")).apply()
+
     companion object Looks {
         const val LOOK_CLEAR = 0
         const val LOOK_GLASS = 1

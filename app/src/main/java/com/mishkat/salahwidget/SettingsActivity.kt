@@ -126,6 +126,7 @@ open class SettingsActivity : Activity() {
             "city" -> city(col)
             "prayer" -> prayer(col)
             "quick" -> quick(col)
+            "madhhab" -> madhhab(col)
             "fajr" -> fajr(col)
             "isha" -> isha(col)
             "finetune" -> fineTune(col)
@@ -210,7 +211,8 @@ open class SettingsActivity : Activity() {
     private fun prayer(col: LinearLayout) {
         ui.header(col, "Prayer times", backAction())
         val c = ui.card(col)
-        ui.navRow(c, "Quick setup by madhhab", caption = "Sets Asr, Isha and Maghrib in one step") { open("quick") }
+        ui.navRow(c, "Madhhab", MADHHABS[prefs.madhhab], caption = "Sets Asr and the Shafaq, and the Sunnah tab") { open("madhhab") }
+        ui.navRow(c, "Quick setup", caption = "Official Umm al-Qura times, or a madhhab's, in one step") { open("quick") }
         ui.section(col, "Times")
         val c2 = ui.card(col)
         ui.navRow(c2, "Fajr begins", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
@@ -233,6 +235,23 @@ open class SettingsActivity : Activity() {
             info = "The times when prayer is forbidden: from sunrise until the sun is a spear's length up (Duha), the five minutes before the sun's zenith, and the fifteen minutes before sunset. The Today screen shows a notice during them and lists them under the day's times.") { prefs.showForbidden = it }
     }
 
+    /** The madhhab: Asr and the Shafaq follow it, and so do the sunnah prayers in the Sunnah tab. Isha's own method stays. */
+    private fun madhhab(col: LinearLayout) {
+        ui.header(col, "Madhhab", backAction())
+        val c = ui.card(col)
+        MADHHABS.forEachIndexed { i, name ->
+            ui.choiceRow(c, name, prefs.madhhab == i, if (i == MADHHAB_HANAFI) "Asr at twice the shadow · white Shafaq" else "Asr at equal shadow · red Shafaq") {
+                prefs.madhhab = i
+                prefs.hanafiAsr = i == MADHHAB_HANAFI
+                prefs.maghribEndsWhite = i == MADHHAB_HANAFI
+                // an Isha set by the twilight follows the madhhab; an official or calculated method stays as chosen
+                if (prefs.ishaAuth == ISHA_RED || prefs.ishaAuth == ISHA_WHITE) prefs.ishaAuth = if (i == MADHHAB_HANAFI) ISHA_WHITE else ISHA_RED
+                back()
+            }
+        }
+        ui.caption(col, "The Sunnah tab lists the sunnah prayers of this school, and how the others differ. Fajr and Isha's method are not changed here.")
+    }
+
     private fun quick(col: LinearLayout) {
         ui.header(col, "Quick setup", backAction())
         val c = ui.card(col)
@@ -240,10 +259,12 @@ open class SettingsActivity : Activity() {
             prefs.hanafiAsr = false; prefs.ishaAuth = Method.UMM_AL_QURA.name; prefs.maghribEndsWhite = false; prefs.ramadanDelay = true; back()
         }
         ui.choiceRow(c, "Hanafi", false, "Asr at twice the shadow · Isha at the white twilight") {
-            prefs.hanafiAsr = true; prefs.ishaAuth = ISHA_WHITE; prefs.maghribEndsWhite = true; prefs.ramadanDelay = false; back()
+            prefs.hanafiAsr = true; prefs.ishaAuth = ISHA_WHITE; prefs.maghribEndsWhite = true; prefs.ramadanDelay = false; prefs.madhhab = MADHHAB_HANAFI; back()
         }
         ui.choiceRow(c, "Shafi'i, Maliki, Hanbali", false, "Asr at equal shadow · Isha at the red twilight") {
-            prefs.hanafiAsr = false; prefs.ishaAuth = ISHA_RED; prefs.maghribEndsWhite = false; prefs.ramadanDelay = false; back()
+            prefs.hanafiAsr = false; prefs.ishaAuth = ISHA_RED; prefs.maghribEndsWhite = false; prefs.ramadanDelay = false
+            if (prefs.madhhab == MADHHAB_HANAFI) prefs.madhhab = MADHHAB_SHAFII
+            back()
         }
         ui.caption(col, "Fajr is not changed by these. Choose it on the Prayer times page.")
     }
@@ -340,7 +361,7 @@ open class SettingsActivity : Activity() {
 
         // What it shows
         // the Hijri month has only one thing to show: no card for it
-        val c2 = if (kind == Kind.MONTH) LinearLayout(this) else ui.card(col, 8)
+        val c2 = if (kind == Kind.MONTH || kind == Kind.DUA) LinearLayout(this) else ui.card(col, 8)
         val sections = listOf("Clock and weather", "Times row", "Prayer bar")
         when (kind) {
             Kind.FULL -> ui.segRow(c2, "Under the clock", listOf("Times", "Bar"), if (prefs.barFirst) 1 else 0, info = "Which comes first below the clock: the row of times, or the prayer bar.") { prefs.barFirst = it == 1; refreshPreview() }
@@ -354,7 +375,7 @@ open class SettingsActivity : Activity() {
             Kind.RING -> ui.segRow(c2, "Counts to", listOf("Prayer", "Next event", "Fast"), prefs.ringTarget,
                 info = "Prayer: the next of the five prayers. The ring fills from the last prayer (in the morning, from sunrise, when Fajr's time ends). Next event: whichever comes next, a prayer or sunrise, Duha, the end of Maghrib, midnight or the last third. The ring fills from the last event, so it starts again after each one. Fast: iftar by day, the end of suhoor by night.") { prefs.ringTarget = it; render() }
             Kind.HIJRI -> ui.segRow(c2, "Script", listOf("English", "Arabic"), if (prefs.hijriArabic) 1 else 0) { prefs.hijriArabic = it == 1; refreshPreview() }
-            Kind.MONTH -> {}
+            Kind.MONTH, Kind.DUA -> {}
         }
         if (showsBar) {
             ui.segRow(c2, "Bar", listOf("Single", "Stages"), prefs.timeline, info = "Single: from this prayer to the next. Stages: the bar split at sunrise and Duha by day, and at midnight and the last third by night.") { prefs.timeline = it; refreshPreview() }
@@ -393,7 +414,7 @@ open class SettingsActivity : Activity() {
         val w = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 2 * Tok.EDGE - 20
         return when (kind) {
             Kind.RING, Kind.HIJRI -> 76 to 90
-            Kind.TWO -> w to 210
+            Kind.TWO, Kind.DUA -> w to 210
             Kind.ONE -> w to 96
             else -> w to 300
         }
@@ -512,7 +533,12 @@ open class SettingsActivity : Activity() {
         val r = ui.card(col)
         ui.stepRow(r, "Before iqama", prefs.iqamaReminder, 0, 30, " min", step = 5, zero = "Off") { prefs.iqamaReminder = it }
         ui.stepRow(r, "Before Jumu'ah", prefs.jumuahReminder, 0, 120, " min", step = 15, zero = "Off") { prefs.jumuahReminder = it }
-        ui.switchRow(r, "Surah al-Kahf on Friday", prefs.kahfReminder, "A reminder at Duha time") { prefs.kahfReminder = it }
+        ui.switchRow(r, "Daily duʿāʾ at Ḍuḥā", prefs.duaNotify, "When Ḍuḥā begins: the day's duʿāʾ") { prefs.duaNotify = it; render() }
+        ui.switchRow(r, "Surah al-Kahf on Friday", prefs.kahfReminder, if (prefs.duaNotify) "A line in Friday's Ḍuḥā notification" else "A reminder at Duha time") { prefs.kahfReminder = it }
+        if (prefs.duaNotify) ui.navRow(r, "Try the duʿāʾ notification", caption = "Sends the longest duʿāʾ now, to see it whole") {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !Alerts.canNotify(this)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+            else Alerts.postDua(this, SunnahText.longest(), "Today's duʿāʾ")
+        }
         ui.section(col, "Night")
         val n = ui.card(col)
         ui.switchRow(n, "Tahajjud", prefs.tahajjud, "At the start of the last third of the night") { prefs.tahajjud = it; render() }

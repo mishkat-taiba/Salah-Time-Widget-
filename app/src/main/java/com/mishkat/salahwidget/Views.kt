@@ -14,17 +14,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** The sunnah prayers around each fard, as shown on the Prepare screen and in the adhan notification. */
-object Sunnah {
-    fun of(key: String, jumuah: Boolean = false): String = when (key) {
-        "fajr" -> "2 rak'ahs before"
-        "dhuhr" -> if (jumuah) "4 before, and 4 or 2 after" else "4 before, 2 after"
-        "asr" -> "4 before (not emphasised)"
-        "maghrib" -> "2 after"
-        else -> "2 after, then Witr"
-    }
-}
-
 /** Arabic forms for the Hijri date: Arabic-Indic digits and the month names. */
 object Arabic {
     val MONTHS = listOf("محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
@@ -44,6 +33,13 @@ class TabIcon(context: Context, private val kind: String, var color: Int) : View
         p.color = color; p.strokeWidth = 1.8f; p.style = Paint.Style.STROKE
         when (kind) {
             "prayers" -> { c.drawCircle(12f, 13f, 7f, p); c.drawLine(3f, 13f, 21f, 13f, p); c.drawLine(12f, 13f, 16f, 8f, p) }
+            "sunnah" -> {
+                // an open book
+                c.drawLine(12f, 6.5f, 12f, 19.5f, p)
+                val l = Path().apply { moveTo(12f, 6.5f); cubicTo(9.5f, 5f, 6f, 5f, 3.5f, 5.8f); lineTo(3.5f, 18.4f); cubicTo(6f, 17.6f, 9.5f, 17.8f, 12f, 19.5f) }
+                val r = Path().apply { moveTo(12f, 6.5f); cubicTo(14.5f, 5f, 18f, 5f, 20.5f, 5.8f); lineTo(20.5f, 18.4f); cubicTo(18f, 17.6f, 14.5f, 17.8f, 12f, 19.5f) }
+                c.drawPath(l, p); c.drawPath(r, p)
+            }
             "calendar" -> { c.drawRoundRect(RectF(4f, 5f, 20f, 20f), 3f, 3f, p); c.drawLine(4f, 10f, 20f, 10f, p); c.drawLine(9f, 3f, 9f, 7f, p); c.drawLine(15f, 3f, 15f, 7f, p) }
             "weather" -> {
                 c.drawCircle(9f, 10f, 4f, p)

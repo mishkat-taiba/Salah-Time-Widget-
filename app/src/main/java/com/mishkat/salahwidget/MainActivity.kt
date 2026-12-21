@@ -98,6 +98,7 @@ class MainActivity : Activity(), SensorEventListener {
         when (val t = i?.getStringExtra("tab")) {
             null -> {}
             "prepare" -> { tab = "prayers"; sub = "prepare" }
+            "sunnah" -> { tab = "sunnah"; sub = i?.getStringExtra("sunnah") ?: i?.getStringExtra("qa_sub"); i?.removeExtra("sunnah") }
             else -> { tab = t; if (intent?.hasExtra("qa_sub") != true) sub = null }
         }
         i?.removeExtra("tab")
@@ -148,6 +149,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             "weather" -> if (sub == "compare") compare(content) else weather(content)
             "qibla" -> qiblaPage(content)
+            "sunnah" -> sunnahTab(content)
             else -> when (sub) {
                 "month" -> monthView(content)
                 "prepare" -> prepare(content)
@@ -158,7 +160,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun tabBar(): View {
         val bar = ui.horizontal().apply { setPadding(ui.px(8), ui.px(6), ui.px(8), ui.px(8)) }
-        for ((key, label) in listOf("prayers" to "Prayers", "calendar" to "Calendar", "weather" to "Weather", "qibla" to "Qibla")) {
+        for ((key, label) in listOf("prayers" to "Prayers", "sunnah" to "Sunnah", "calendar" to "Calendar", "weather" to "Weather", "qibla" to "Qibla")) {
             val on = tab == key
             val colour = if (on) ui.p.accent else ui.p.muted
             val item = ui.vertical().apply {
@@ -209,6 +211,161 @@ class MainActivity : Activity(), SensorEventListener {
     private fun hijriText(ed: Long): String {
         val h = PrayerCalc.hijri(ed, prefs)
         return "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}"
+    }
+
+    // ---------------------------------------------------------------- Sunnah
+
+    private fun sunnahTab(content: FrameLayout) {
+        val col = ui.scrollPage(content)
+        val back = { sub = null; render() }
+        val m = prefs.madhhab
+        when (sub) {
+            "today" -> {
+                ui.header(col, "Today's duʿāʾ", back)
+                val t = DailyDua.today(this)
+                duaCard(col, t.dua, null, t.label.ifEmpty { null })
+                ui.caption(col, "A new duʿāʾ each day at Fajr. On Jumuʿah, the last ten nights of Ramadan, ʿArafah and the days of takbīr, one for that day.")
+            }
+            "adhan" -> {
+                ui.header(col, "After the adhan", back)
+                SunnahText.ADHAN.forEachIndexed { i, d -> duaCard(col, d, d.title, null, if (i == 0) 0 else Tok.GAP) }
+                ui.caption(col, SunnahText.ADHAN_NOTE + "\n" + SunnahText.ADHAN_NOTE_SRC)
+            }
+            "prayers" -> {
+                ui.header(col, "Sunnah prayers", back)
+                ui.subtitle(col, "Following the ${MADHHABS[m]} school")
+                prayerTable(col, m)
+                ui.caption(col, SunnahText.PRAYERS_KEY)
+                ui.section(col, "Other schools")
+                val o = ui.card(col)
+                MADHHABS.indices.filter { it != m }.forEach { i ->
+                    o.addView(ui.vertical().apply {
+                        setPadding(0, ui.px(10), 0, ui.px(10))
+                        addView(ui.text(MADHHABS[i], Tok.BODY, medium = true))
+                        addView(ui.text(SunnahText.DIFFERENCES[i], Tok.LABEL, ui.p.muted, lines = 6).apply { setPadding(0, ui.px(4), 0, 0); setLineSpacing(0f, 1.2f) })
+                    }, ui.lp())
+                }
+                val c = ui.card(col, Tok.GAP)
+                ui.navRow(c, "Madhhab", MADHHABS[m]) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "madhhab")) }
+            }
+            "night" -> {
+                ui.header(col, "Witr, Ḍuḥā and Tahajjud", back)
+                infoCard(col, "Witr", SunnahText.witr(m), MADHHABS[m], 0)
+                infoCard(col, "Ḍuḥā", SunnahText.duha(m), SunnahText.DUHA_SRC, Tok.GAP)
+                infoCard(col, "Tahajjud", SunnahText.TAHAJJUD, SunnahText.TAHAJJUD_SRC, Tok.GAP)
+            }
+            "dhikr" -> {
+                ui.header(col, "Dhikr after salah", back)
+                SunnahText.DHIKR.forEachIndexed { i, d -> duaCard(col, d, d.title, d.count.ifEmpty { null }, if (i == 0) 0 else Tok.GAP) }
+            }
+            "salam" -> {
+                ui.header(col, "Duʿās before salām", back)
+                ui.subtitle(col, SunnahText.BEFORE_SALAM_NOTE)
+                SunnahText.BEFORE_SALAM.forEachIndexed { i, d -> duaCard(col, d, d.title, null, if (i == 0) 0 else Tok.GAP) }
+            }
+            "jumuah" -> {
+                ui.header(col, "Jumuʿah", back)
+                SunnahText.JUMUAH.forEachIndexed { i, (t, body, src) -> infoCard(col, t, body, src, if (i == 0) 0 else Tok.GAP) }
+                infoCard(col, "Sunnah prayers", SunnahText.line("dhuhr", true, m).replaceFirstChar { it.uppercase() } + ".", MADHHABS[m], Tok.GAP)
+            }
+            "all" -> {
+                ui.header(col, "All duʿās", back)
+                ui.subtitle(col, "The daily duʿāʾ comes from this list, with none repeated until all have been shown.")
+                ui.section(col, "Every day")
+                SunnahText.GENERAL.forEachIndexed { i, d -> duaCard(col, d, null, null, if (i == 0) 0 else Tok.GAP) }
+                ui.section(col, "Jumuʿah")
+                SunnahText.FRIDAY.forEachIndexed { i, d -> duaCard(col, d, null, null, if (i == 0) 0 else Tok.GAP) }
+                ui.section(col, "Last ten nights of Ramadan")
+                SunnahText.LAST_TEN.forEach { duaCard(col, it, null, null) }
+                ui.section(col, "Day of ʿArafah")
+                SunnahText.ARAFAH.forEach { duaCard(col, it, null, null) }
+                ui.section(col, "Dhul-Ḥijja and the Eids")
+                SunnahText.takbir(m).forEach { duaCard(col, it, null, null) }
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                val ed = PrayerCalc.today(now)
+                val h = PrayerCalc.hijriNow(now, prefs)
+                ui.tabHeader(col, "Sunnah", false, java.time.LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)),
+                    "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Arabic.hijri(h), gear())
+                val t = DailyDua.today(this)
+                duaCard(col, t.dua, "Today's duʿāʾ", t.label.ifEmpty { null }, 0, headAccent = true)
+                ui.section(col, "Around the prayer")
+                val a = ui.card(col)
+                ui.navRow(a, "After the adhan", caption = "What to say, and the duʿāʾ al-wasīla") { sub = "adhan"; render() }
+                ui.navRow(a, "Sunnah prayers", caption = "Before and after each prayer · ${MADHHABS[m]}") { sub = "prayers"; render() }
+                ui.navRow(a, "Dhikr after salah", caption = "Istighfār, tasbīḥ, Āyat al-Kursī") { sub = "dhikr"; render() }
+                ui.navRow(a, "Duʿās before salām", caption = "After the tashahhud and ṣalawāt") { sub = "salam"; render() }
+                ui.section(col, "More")
+                val b = ui.card(col)
+                ui.navRow(b, "Witr, Ḍuḥā and Tahajjud", caption = "When to pray them, and how many") { sub = "night"; render() }
+                ui.navRow(b, "Jumuʿah", caption = "Ghusl, going early, al-Kahf, ṣalawāt") { sub = "jumuah"; render() }
+                ui.navRow(b, "All duʿās", caption = "The daily list, by day and season") { sub = "all"; render() }
+            }
+        }
+    }
+
+    /** One duʿāʾ: an optional heading and count, the Arabic (larger, right to left), transliteration, meaning and source. */
+    private fun duaCard(col: LinearLayout, d: Dua, head: String?, right: String?, top: Int = Tok.GAP, headAccent: Boolean = false) {
+        val c = ui.card(col, top)
+        c.setPadding(ui.px(Tok.PAD + 2), ui.px(14), ui.px(Tok.PAD + 2), ui.px(14))
+        if (head != null || right != null) {
+            val row = ui.horizontal()
+            row.addView(ui.text(head ?: "", if (headAccent) Tok.LABEL else Tok.BODY, if (headAccent) ui.p.accent else ui.p.text, medium = true, lines = 3),
+                ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (right != null) row.addView(ui.text(right, Tok.LABEL, if (headAccent) ui.p.muted else ui.p.accent, medium = !headAccent, lines = 2).apply {
+                gravity = Gravity.END; setPadding(ui.px(10), 0, 0, 0); maxWidth = ui.px(170) })
+            c.addView(row, ui.lp().apply { bottomMargin = ui.px(10) })
+        }
+        if (d.ar.isNotEmpty()) c.addView(arabic(d.ar), ui.lp().apply { bottomMargin = ui.px(10) })
+        if (d.tr.isNotEmpty()) c.addView(long(d.tr, Tok.LABEL, ui.p.muted), ui.lp().apply { bottomMargin = ui.px(8) })
+        c.addView(long(d.en, Tok.BODY, ui.p.text), ui.lp().apply { bottomMargin = ui.px(8) })
+        c.addView(long(d.src, Tok.CAPTION, ui.p.muted), ui.lp())
+    }
+
+    /** A titled note with its source, no Arabic. */
+    private fun infoCard(col: LinearLayout, title: String, body: String, src: String, top: Int) {
+        val c = ui.card(col, top)
+        c.setPadding(ui.px(Tok.PAD + 2), ui.px(14), ui.px(Tok.PAD + 2), ui.px(14))
+        c.addView(ui.text(title, Tok.BODY, medium = true, lines = 2), ui.lp().apply { bottomMargin = ui.px(6) })
+        c.addView(long(body, Tok.BODY, ui.p.text), ui.lp().apply { bottomMargin = ui.px(6) })
+        c.addView(long(src, Tok.CAPTION, ui.p.muted), ui.lp())
+    }
+
+    private fun long(s: String, size: Float, color: Int) = ui.text(s, size, color, lines = 60).apply { ellipsize = null; setLineSpacing(0f, 1.25f) }
+
+    private fun arabic(s: String) = ui.text(s, 24f, ui.p.text, lines = 80).apply {
+        ellipsize = null; textDirection = View.TEXT_DIRECTION_RTL; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        setLineSpacing(0f, 1.4f); includeFontPadding = true
+    }
+
+    /** The sunnah prayers as a table: the prayer, then rakʿas before and after. Confirmed in gold, recommended with a +. */
+    private fun prayerTable(col: LinearLayout, m: Int) {
+        val c = ui.card(col)
+        val cw = ui.px(96)
+        val head = ui.horizontal().apply { minimumHeight = ui.px(36) }
+        head.addView(View(this), ui.lp(0, 1, 1f))
+        head.addView(ui.text("Before", Tok.LABEL, ui.p.muted, medium = true), ui.lp(cw, ViewGroup.LayoutParams.WRAP_CONTENT))
+        head.addView(ui.text("After", Tok.LABEL, ui.p.muted, medium = true), ui.lp(cw, ViewGroup.LayoutParams.WRAP_CONTENT))
+        c.addView(head, ui.lp())
+        fun cell(r: Rakaat): View {
+            val box = ui.horizontal()
+            if (r.confirmed.isEmpty() && r.extra.isEmpty()) box.addView(ui.text("–", Tok.BODY, ui.p.muted))
+            if (r.confirmed.isNotEmpty()) box.addView(ui.text(r.confirmed, 17f, ui.p.accent, medium = true).apply { setPadding(0, 0, ui.px(10), 0) })
+            if (r.extra.isNotEmpty()) box.addView(ui.text(if (r.extra == "+") "+" else "+ ${r.extra}", Tok.BODY, ui.p.muted))
+            return box
+        }
+        for (row in SunnahText.prayers(m)) {
+            c.addView(View(this).apply { setBackgroundColor(ui.p.line) }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+            val r = ui.horizontal().apply { minimumHeight = ui.px(Tok.ROW); setPadding(0, ui.px(8), 0, ui.px(8)) }
+            val name = ui.vertical()
+            name.addView(ui.text(row.name, Tok.BODY))
+            if (row.note.isNotEmpty()) name.addView(ui.text(row.note, Tok.CAPTION, ui.p.muted, lines = 2).apply { setPadding(0, ui.px(2), 0, 0) })
+            r.addView(name, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(cell(row.before), ui.lp(cw, ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(cell(row.after), ui.lp(cw, ViewGroup.LayoutParams.WRAP_CONTENT))
+            c.addView(r, ui.lp())
+        }
     }
 
     // ---------------------------------------------------------------- Today
@@ -359,7 +516,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         ui.section(col, "Sunnah prayers")
         val s = ui.card(col)
-        val sunnah = Sunnah.of(p.key, p.name == "Jumu'ah")
+        val sunnah = SunnahText.line(p.key, p.name == "Jumu'ah", prefs.madhhab)
         ui.tableRow(s, listOf(sunnah), 0, Tok.BODY).also { (it.getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f } }
 
         ui.section(col, "Reminder")
