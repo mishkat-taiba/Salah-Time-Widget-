@@ -65,28 +65,28 @@ object SunnahText {
     /** The sunnah prayers before and after each salah, by madhhab. */
     fun prayers(madhhab: Int): List<SunnahRow> = when (madhhab) {
         MADHHAB_HANAFI -> listOf(
-            SunnahRow("fajr", "Fajr", r("2"), r(), "The most emphasised of all"),
+            SunnahRow("fajr", "Fajr", r("2"), r(), "Most emphasised"),
             SunnahRow("dhuhr", "Dhuhr", r("4"), r("2", "2")),
             SunnahRow("asr", "Asr", r("", "4"), r()),
             SunnahRow("maghrib", "Maghrib", r(), r("2", "4")),
             SunnahRow("isha", "Isha", r("", "4"), r("2", "2"), "Then Witr"),
         )
         2 -> listOf(
-            SunnahRow("fajr", "Fajr", r("2"), r(), "Raghība: the most emphasised"),
+            SunnahRow("fajr", "Fajr", r("2"), r(), "Raghība"),
             SunnahRow("dhuhr", "Dhuhr", r("", "+"), r("", "+")),
             SunnahRow("asr", "Asr", r("", "+"), r()),
             SunnahRow("maghrib", "Maghrib", r(), r("", "+")),
             SunnahRow("isha", "Isha", r(), r("", "+"), "Then Witr"),
         )
         3 -> listOf(
-            SunnahRow("fajr", "Fajr", r("2"), r(), "The most emphasised of all"),
+            SunnahRow("fajr", "Fajr", r("2"), r(), "Most emphasised"),
             SunnahRow("dhuhr", "Dhuhr", r("2"), r("2")),
             SunnahRow("asr", "Asr", r("", "4"), r()),
             SunnahRow("maghrib", "Maghrib", r("", "2"), r("2")),
             SunnahRow("isha", "Isha", r(), r("2"), "Then Witr"),
         )
         else -> listOf(
-            SunnahRow("fajr", "Fajr", r("2"), r(), "The most emphasised of all"),
+            SunnahRow("fajr", "Fajr", r("2"), r(), "Most emphasised"),
             SunnahRow("dhuhr", "Dhuhr", r("2", "2"), r("2", "2")),
             SunnahRow("asr", "Asr", r("", "4"), r()),
             SunnahRow("maghrib", "Maghrib", r("", "2"), r("2")),
