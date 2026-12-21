@@ -1,0 +1,437 @@
+package com.mishkat.salahwidget
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SurfaceTexture
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.location.Location
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+/** The Kaaba's position. */
+object Kaaba {
+    const val LAT = 21.4225
+    const val LNG = 39.8262
+    /** Bearing from true north, in degrees, from a place to the Kaaba. */
+    fun bearing(lat: Double, lng: Double): Float {
+        val la = Math.toRadians(lat); val ln = Math.toRadians(lng)
+        val kLat = Math.toRadians(LAT); val kLng = Math.toRadians(LNG)
+        return ((Math.toDegrees(atan2(sin(kLng - ln), cos(la) * tan(kLat) - sin(la) * cos(kLng - ln))) + 360) % 360).toFloat()
+    }
+    fun km(lat: Double, lng: Double): Int = FloatArray(1).also { Location.distanceBetween(lat, lng, LAT, LNG, it) }.let { (it[0] / 1000).roundToInt() }
+    /** How far magnetic north is from true north here, in degrees east. The phone's compass points to magnetic north. */
+    fun declination(lat: Double, lng: Double): Float =
+        GeomagneticField(lat.toFloat(), lng.toFloat(), 0f, System.currentTimeMillis()).declination
+}
+
+/**
+ * The Qibla through the camera: hold the phone upright and a Kaaba marker sits on the horizon in the
+ * Qibla's direction. A line either side of it, as long as the compass's error, shows how far to trust it.
+ * Nothing is recorded or saved: the picture is only shown.
+ */
+class QiblaCameraActivity : Activity(), SensorEventListener {
+    private lateinit var texture: TextureView
+    private lateinit var overlay: QiblaOverlay
+    private var camera: CameraDevice? = null
+    private var session: CameraCaptureSession? = null
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    /** The camera's field of view as shown on screen, in degrees: across and up-down. */
+    private var fovX = 60f
+    private var fovY = 75f
+    private var bufLong = 4; private var bufShort = 3
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val ui = Ui(this)
+        val prefs = Prefs(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        texture = TextureView(this)
+        overlay = QiblaOverlay(this, ui.p, Kaaba.bearing(prefs.lat, prefs.lng), Kaaba.km(prefs.lat, prefs.lng), { finish() })
+        root.addView(texture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        declination = Kaaba.declination(prefs.lat, prefs.lng)
+        overlay.buzz = prefs.qiblaBuzz
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val sm = getSystemService(SensorManager::class.java)
+        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+            ?: run { overlay.noCompass = true; overlay.invalidate() }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 11); return
+        }
+        startCamera()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        getSystemService(SensorManager::class.java).unregisterListener(this)
+        stopCamera()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        if (code != 11) return
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
+        else { overlay.noCamera = true; overlay.invalidate() }
+    }
+
+    // ------------------------------------------------------------ camera
+
+    private fun startCamera() {
+        if (texture.isAvailable) openCamera() else texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) = openCamera()
+            override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = fit()
+            override fun onSurfaceTextureDestroyed(s: SurfaceTexture) = true
+            override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun openCamera() {
+        if (camera != null) return
+        val cm = getSystemService(CameraManager::class.java)
+        val id = runCatching { cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK } }
+            .getOrNull() ?: run { overlay.noCamera = true; overlay.invalidate(); return }
+        val ch = cm.getCameraCharacteristics(id)
+        // the preview: a 4:3 size of moderate resolution, which shows the sensor's whole field of view
+        val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val sizes = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
+        val size = sizes.filter { abs(it.width * 3 - it.height * 4) < 8 && it.width <= 1920 }.maxByOrNull { it.width * it.height }
+            ?: sizes.filter { it.width <= 1920 }.maxByOrNull { it.width * it.height } ?: return
+        bufLong = maxOf(size.width, size.height); bufShort = minOf(size.width, size.height)
+        // field of view from the lens and sensor; in portrait, across the screen is the sensor's short side
+        val focal = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+        val phys = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        if (focal != null && phys != null && focal > 0f) {
+            val shortSide = minOf(phys.width, phys.height); val longSide = maxOf(phys.width, phys.height)
+            fovX = Math.toDegrees(2 * atan(shortSide / (2.0 * focal))).toFloat()
+            fovY = Math.toDegrees(2 * atan(longSide / (2.0 * focal))).toFloat()
+        }
+        thread = HandlerThread("qibla-camera").also { it.start() }
+        handler = Handler(thread!!.looper)
+        runCatching {
+            cm.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(c: CameraDevice) { camera = c; preview(size.width, size.height) }
+                override fun onDisconnected(c: CameraDevice) { c.close(); camera = null }
+                override fun onError(c: CameraDevice, error: Int) { c.close(); camera = null; runOnUiThread { overlay.noCamera = true; overlay.invalidate() } }
+            }, handler)
+        }.onFailure { overlay.noCamera = true; overlay.invalidate() }
+    }
+
+    private fun preview(w: Int, h: Int) {
+        val c = camera ?: return
+        val st = texture.surfaceTexture ?: return
+        st.setDefaultBufferSize(w, h)
+        val surface = Surface(st)
+        runOnUiThread { fit() }
+        val req = c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+            addTarget(surface)
+            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        }
+        @Suppress("DEPRECATION")
+        c.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(s: CameraCaptureSession) { session = s; runCatching { s.setRepeatingRequest(req.build(), null, handler) } }
+            override fun onConfigureFailed(s: CameraCaptureSession) { runOnUiThread { overlay.noCamera = true; overlay.invalidate() } }
+        }, handler)
+    }
+
+    /** Fills the screen with the picture, cropping its sides rather than stretching it; and tells the overlay how wide a view that leaves. */
+    private fun fit() {
+        val vw = texture.width.toFloat(); val vh = texture.height.toFloat()
+        if (vw <= 0 || vh <= 0) return
+        // in portrait the picture is bufShort wide and bufLong high; scaled to the screen's height
+        val shownW = vh * bufShort / bufLong
+        val sx = if (shownW >= vw) shownW / vw else 1f
+        val sy = if (shownW >= vw) 1f else vw / shownW
+        texture.setTransform(Matrix().apply { setScale(sx, sy, vw / 2, vh / 2) })
+        // what part of the lens's view is on screen
+        overlay.fovX = Math.toDegrees(2 * atan(tan(Math.toRadians(fovX / 2.0)) / sx)).toFloat()
+        overlay.fovY = Math.toDegrees(2 * atan(tan(Math.toRadians(fovY / 2.0)) / sy)).toFloat()
+    }
+
+    private fun stopCamera() {
+        runCatching { session?.close() }; session = null
+        runCatching { camera?.close() }; camera = null
+        thread?.quitSafely(); thread = null; handler = null
+    }
+
+    // ------------------------------------------------------------ compass
+
+    private var declination = 0f
+    private val rot = FloatArray(9)
+    private var sinA = 0.0; private var cosA = 1.0
+    private var started = false
+
+    override fun onSensorChanged(e: SensorEvent) {
+        SensorManager.getRotationMatrixFromVector(rot, e.values)
+        // where the back camera points: the phone's -Z axis in world terms (x east, y north, z up)
+        val east = -rot[2]; val north = -rot[5]; val up = -rot[8]
+        val az = atan2(east.toDouble(), north.toDouble())
+        // smooth the heading a little, on the circle
+        if (!started) { sinA = sin(az); cosA = cos(az); started = true }
+        else { sinA += (sin(az) - sinA) * 0.2; cosA += (cos(az) - cosA) * 0.2 }
+        val heading = ((Math.toDegrees(atan2(sinA, cosA)) + declination + 360) % 360).toFloat()
+        val elevation = Math.toDegrees(asin(up.toDouble().coerceIn(-1.0, 1.0))).toFloat()
+        // how far the phone is turned about the camera's axis: the horizon is drawn level with the world
+        val roll = Math.toDegrees(atan2(rot[6].toDouble(), rot[7].toDouble())).toFloat()
+        val err = if (e.values.size > 4 && e.values[4] >= 0f) Math.toDegrees(e.values[4].toDouble()).toFloat() else null
+        overlay.update(heading, elevation, roll, err)
+    }
+
+    override fun onAccuracyChanged(s: Sensor?, a: Int) { overlay.level = a; overlay.invalidate() }
+}
+
+/** Everything drawn over the camera picture. Colours follow the app's theme. */
+class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit) : View(context) {
+    var fovX = 60f
+    var fovY = 75f
+    var level = -2
+    var noCamera = false
+    var noCompass = false
+    var buzz = true
+    private var heading = 0f; private var elevation = 0f; private var roll = 0f; private var err: Float? = null
+    private var have = false
+    private var facing = false
+
+    private val d = resources.displayMetrics.density
+    private val fs = resources.configuration.fontScale
+    private fun dp(v: Float) = v * d
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val green = if (p.light) 0xFF1E8246.toInt() else 0xFF58CC78.toInt()
+    private val red = 0xFFE8564A.toInt()
+    private val panel = if (p.light) (p.card and 0xFFFFFF) or (0xDC shl 24) else (p.bg and 0xFFFFFF) or (0xB4 shl 24)
+
+    fun update(h: Float, e: Float, r: Float, er: Float?) {
+        heading = h; elevation = e; roll = r; err = er; have = true
+        val delta = wrap(qibla - heading)
+        // the buzz: once on coming within 3°, again only after leaving 5°
+        if (!facing && abs(delta) <= 3f && abs(elevation) < 55f) { facing = true; if (buzz) vibrate() }
+        else if (facing && abs(delta) > 5f) facing = false
+        invalidate()
+    }
+
+    private fun wrap(a: Float) = ((a + 540f) % 360f) - 180f
+
+    @Suppress("DEPRECATION")
+    private fun vibrate() = runCatching {
+        val v = context.getSystemService(Vibrator::class.java)
+        v.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    private val backRect = RectF()
+
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.action == android.view.MotionEvent.ACTION_UP && backRect.contains(ev.x, ev.y)) { onBack(); return true }
+        return ev.action == android.view.MotionEvent.ACTION_DOWN && backRect.contains(ev.x, ev.y)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val cx = w / 2
+        topBar(c, w)
+        when {
+            noCamera -> { message(c, w, h, "Camera not available", "Allow the camera for Mawqut in the phone's settings, or use the Qibla dial."); return }
+            noCompass -> { message(c, w, h, "No compass on this phone", "Use the bearing on the Qibla page with a separate compass."); return }
+            !have -> { message(c, w, h, "Checking the compass\u2026", ""); return }
+        }
+        if (abs(elevation) >= 55f) {
+            message(c, w, h, "Hold the phone upright", "Point the camera ahead of you, as if taking a photo.")
+            accuracy(c, w, h); return
+        }
+        // the horizon: level with the world, and higher or lower as the camera tilts
+        val pxX = w / fovX; val pxY = h / fovY
+        val hy = h / 2 + elevation * pxY
+        val delta = wrap(qibla - heading)
+        val kx = cx + delta * pxX
+        val onScreen = abs(kx - cx) < w / 2 - dp(36f)
+        c.save()
+        c.rotate(roll, cx, h / 2)
+        // where you are facing: a short white tick above and below the horizon, in the middle
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2f); paint.color = Color.WHITE; paint.strokeCap = Paint.Cap.ROUND
+        c.drawLine(cx, hy - dp(26f), cx, hy - dp(10f), paint); c.drawLine(cx, hy + dp(10f), cx, hy + dp(26f), paint)
+        if (onScreen) {
+            margin(c, kx, hy, (err ?: guessErr()) * pxX)
+            kaaba(c, kx, hy)
+            arrow(c, kx, hy - dp(42f), if (facing) green else red)
+            label(c, kx, hy + dp(40f), if (facing) "Facing the Qibla" else turnText(delta), if (facing) green else p.text,
+                "${"%,d".format(km)} km to the Kaaba \u00B7 ${qibla.roundToInt()}\u00B0")
+        } else {
+            // off screen: an arrow at the edge, the way to turn
+            val right = delta > 0
+            val ex = if (right) w - dp(28f) else dp(28f)
+            paint.style = Paint.Style.FILL; paint.color = red
+            val s = dp(22f)
+            val tri = Path().apply {
+                if (right) { moveTo(ex + s * 0.6f, hy); lineTo(ex - s * 0.5f, hy - s); lineTo(ex - s * 0.5f, hy + s) }
+                else { moveTo(ex - s * 0.6f, hy); lineTo(ex + s * 0.5f, hy - s); lineTo(ex + s * 0.5f, hy + s) }
+                close()
+            }
+            c.drawPath(tri, paint)
+            label(c, if (right) w - dp(130f) else dp(130f), hy + dp(40f), turnText(delta), p.text, "${"%,d".format(km)} km to the Kaaba")
+        }
+        c.restore()
+        accuracy(c, w, h)
+    }
+
+    /** When the phone gives no error in degrees: a rough one from its accuracy level. */
+    private fun guessErr() = when (level) { SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> 5f; SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> 12f; else -> 25f }
+
+    private fun turnText(delta: Float) = (if (delta > 0) "Turn right " else "Turn left ") + "${abs(delta).roundToInt()}\u00B0"
+
+    /** The compass's margin: a soft line either side of the Kaaba, as long as the error, fading out at its ends. */
+    private fun margin(c: Canvas, kx: Float, hy: Float, half: Float) {
+        val inner = dp(22f)
+        val len = (half - inner).coerceAtLeast(dp(14f))
+        paint.style = Paint.Style.FILL
+        // three bands, wider and fainter outwards: a soft edge rather than a hard one
+        for ((th, alpha) in listOf(dp(5.5f) to 0.18f, dp(3.5f) to 0.4f, dp(2f) to 1f)) {
+            for (sgn in listOf(-1f, 1f)) {
+                val x0 = kx + sgn * inner; val x1 = kx + sgn * (inner + len)
+                val col = p.accent and 0xFFFFFF
+                val a0 = (255 * alpha).toInt()
+                paint.shader = LinearGradient(x0, 0f, x1, 0f, (a0 shl 24) or col, col, Shader.TileMode.CLAMP)
+                c.drawRect(minOf(x0, x1), hy - th / 2, maxOf(x0, x1), hy + th / 2, paint)
+            }
+        }
+        paint.shader = null
+    }
+
+    private fun kaaba(c: Canvas, kx: Float, hy: Float) {
+        val s = dp(18f)
+        val r = RectF(kx - s, hy - s * 1.05f, kx + s, hy + s * 0.95f)
+        paint.style = Paint.Style.FILL; paint.color = 0xFF141416.toInt()
+        c.drawRect(r, paint)
+        paint.color = 0xFFD6B25C.toInt()
+        c.drawRect(r.left, hy - s * 0.55f, r.right, hy - s * 0.33f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2f); paint.color = if (facing) p.accent else Color.WHITE
+        c.drawRect(r, paint)
+    }
+
+    /** A small navigation arrow, pointing ahead. */
+    private fun arrow(c: Canvas, x: Float, y: Float, col: Int) {
+        val s = dp(9f)
+        val path = Path().apply { moveTo(x, y - s * 1.3f); lineTo(x + s, y + s); lineTo(x, y + s * 0.45f); lineTo(x - s, y + s); close() }
+        paint.style = Paint.Style.FILL; paint.color = col; c.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.5f); paint.color = Color.WHITE; paint.strokeJoin = Paint.Join.ROUND
+        c.drawPath(path, paint)
+    }
+
+    private fun label(c: Canvas, x: Float, y: Float, l1: String, c1: Int, l2: String) {
+        text.textSize = dp(17f) * fs; text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        val w1 = text.measureText(l1); val h1 = text.textSize
+        val t2 = Paint(text).apply { textSize = dp(12.5f) * fs; typeface = android.graphics.Typeface.DEFAULT }
+        val w2 = t2.measureText(l2); val h2 = t2.textSize
+        val bw = maxOf(w1, w2) + dp(28f)
+        val bx = x.coerceIn(bw / 2 + dp(8f), width - bw / 2 - dp(8f))
+        paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
+        c.drawRoundRect(RectF(bx - bw / 2, y, bx + bw / 2, y + h1 + h2 + dp(26f)), dp(14f), dp(14f), paint)
+        text.color = c1; text.textAlign = Paint.Align.CENTER
+        c.drawText(l1, bx, y + dp(9f) + h1 * 0.85f, text)
+        t2.color = p.muted; t2.textAlign = Paint.Align.CENTER
+        c.drawText(l2, bx, y + dp(15f) + h1 + h2 * 0.85f, t2)
+    }
+
+    private fun topBar(c: Canvas, w: Float) {
+        val top = dp(36f)
+        val bar = RectF(dp(14f), top, w - dp(14f), top + dp(48f))
+        paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
+        c.drawRoundRect(bar, dp(16f), dp(16f), paint)
+        backRect.set(bar.left, bar.top, bar.left + dp(56f), bar.bottom)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2f); paint.color = p.text; paint.strokeCap = Paint.Cap.ROUND
+        val ay = bar.centerY(); val ax = bar.left + dp(24f)
+        c.drawLine(ax + dp(5f), ay - dp(7f), ax - dp(2f), ay, paint); c.drawLine(ax - dp(2f), ay, ax + dp(5f), ay + dp(7f), paint)
+        text.textSize = dp(17f) * fs; text.color = p.text; text.textAlign = Paint.Align.LEFT
+        text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        c.drawText("Qibla \u00B7 camera", bar.left + dp(48f), ay + text.textSize * 0.35f, text)
+    }
+
+    private fun accuracy(c: Canvas, w: Float, h: Float) {
+        val (word, col) = when (level) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to 0xFF7BC79A.toInt()
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to p.accent
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Low" to 0xFFE08A6B.toInt()
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
+            else -> "Checking" to p.muted
+        }
+        val line = "Compass accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
+        val hint = if (level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || level == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)
+            "Face the middle of the line. The arrow marks the exact bearing."
+        else "Move the phone in a figure of eight, away from cars, speakers and metal."
+        text.textSize = dp(15f) * fs; text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        val t2 = Paint(text).apply { textSize = dp(12.5f) * fs; typeface = android.graphics.Typeface.DEFAULT; color = p.muted; textAlign = Paint.Align.LEFT }
+        val room = w - dp(28f) - dp(52f)
+        val lines = wrapText(hint, t2, room)
+        val boxH = dp(22f) + text.textSize + dp(6f) + lines.size * t2.textSize * 1.3f
+        val box = RectF(dp(14f), h - dp(40f) - boxH, w - dp(14f), h - dp(40f))
+        paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
+        c.drawRoundRect(box, dp(16f), dp(16f), paint)
+        paint.color = col
+        c.drawCircle(box.left + dp(24f), box.top + dp(11f) + text.textSize * 0.55f, dp(4.5f), paint)
+        text.color = p.text; text.textAlign = Paint.Align.LEFT
+        c.drawText(line, box.left + dp(40f), box.top + dp(11f) + text.textSize * 0.9f, text)
+        var y = box.top + dp(17f) + text.textSize + t2.textSize
+        for (l in lines) { c.drawText(l, box.left + dp(40f), y, t2); y += t2.textSize * 1.3f }
+    }
+
+    private fun message(c: Canvas, w: Float, h: Float, title: String, body: String) {
+        text.textSize = dp(18f) * fs; text.color = Color.WHITE; text.textAlign = Paint.Align.CENTER
+        text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        text.setShadowLayer(dp(3f), 0f, dp(1f), 0x99000000.toInt())
+        c.drawText(title, w / 2, h / 2 - dp(10f), text)
+        val t2 = Paint(text).apply { textSize = dp(14f) * fs; typeface = android.graphics.Typeface.DEFAULT }
+        var y = h / 2 + dp(18f)
+        for (l in wrapText(body, t2, w - dp(64f))) { c.drawText(l, w / 2, y, t2); y += t2.textSize * 1.35f }
+        text.clearShadowLayer()
+    }
+
+    private fun wrapText(s: String, p: Paint, room: Float): List<String> {
+        if (s.isEmpty()) return emptyList()
+        val out = ArrayList<String>(); var cur = ""
+        for (word in s.split(" ")) {
+            val t = if (cur.isEmpty()) word else "$cur $word"
+            if (p.measureText(t) <= room || cur.isEmpty()) cur = t else { out += cur; cur = word }
+        }
+        if (cur.isNotEmpty()) out += cur
+        return out
+    }
+}

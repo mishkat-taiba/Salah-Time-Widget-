@@ -946,6 +946,15 @@ class MainActivity : Activity(), SensorEventListener {
             Tok.LABEL, ui.p.muted, lines = 4).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }, ui.lp())
         tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
+        // the camera view: the Qibla on the live picture, with the phone held upright
+        if (sensor != null && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            val cam = ui.card(col, Tok.GAP)
+            ui.navRow(cam, "Camera view", caption = "Hold the phone up and see the Qibla on the camera picture") {
+                startActivity(Intent(this, QiblaCameraActivity::class.java))
+            }
+            ui.switchRow(cam, "Buzz when facing the Qibla", prefs.qiblaBuzz) { prefs.qiblaBuzz = it }
+        }
+        declination = Kaaba.declination(prefs.lat, prefs.lng)
         if (sensor != null) sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
     }
 
@@ -960,17 +969,31 @@ class MainActivity : Activity(), SensorEventListener {
         val v = qibla ?: return
         SensorManager.getRotationMatrixFromVector(rot, e.values)
         SensorManager.getOrientation(rot, ori)
-        v.setHeading(((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat())
-    }
-    override fun onAccuracyChanged(s: Sensor?, a: Int) {
-        val (word, colour) = when (a) {
-            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "Compass accuracy good" to 0xFF7BC79A.toInt()
-            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Compass accuracy fair" to ui.p.accent
-            else -> "Compass needs calibrating" to 0xFFE08A6B.toInt()
+        // the compass points to magnetic north; the Qibla's bearing is from true north
+        v.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 360) % 360).toFloat())
+        // the compass's own estimate of its error, in degrees (not every phone gives one)
+        if (e.values.size > 4 && e.values[4] >= 0f) {
+            val deg = Math.toDegrees(e.values[4].toDouble()).roundToInt().coerceAtLeast(1)
+            if (deg != errDeg) { errDeg = deg; showAccuracy() }
         }
-        accuracyText?.text = word
+    }
+    override fun onAccuracyChanged(s: Sensor?, a: Int) { level = a; showAccuracy() }
+
+    /** Compass accuracy as Android reports it (High, Medium, Low, Unreliable), with the error in degrees when known. */
+    private fun showAccuracy() {
+        val (word, colour) = when (level) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to 0xFF7BC79A.toInt()
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to ui.p.accent
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Low" to 0xFFE08A6B.toInt()
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
+            else -> return
+        }
+        accuracyText?.text = "Compass accuracy: $word" + (errDeg?.let { " · \u00B1$it\u00B0" } ?: "")
         accuracyDot?.background = ui.oval(colour)
     }
+    private var level = -2
+    private var errDeg: Int? = null
+    private var declination = 0f
     private var accuracyText: android.widget.TextView? = null
     private var accuracyDot: View? = null
 

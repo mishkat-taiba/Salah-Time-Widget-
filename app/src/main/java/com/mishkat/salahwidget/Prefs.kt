@@ -467,6 +467,10 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var madhhab: Int
         get() = p.getInt("madhhab", MADHHAB_SHAFII).coerceIn(0, 3)
         set(v) = p.edit().putInt("madhhab", v.coerceIn(0, 3)).apply()
+    /** A short buzz when the camera view faces the Qibla. */
+    var qiblaBuzz: Boolean
+        get() = p.getBoolean("qibla_buzz", true)
+        set(v) = p.edit().putBoolean("qibla_buzz", v).apply()
     /** The day's duʿāʾ as a notification when Ḍuḥā begins. */
     var duaNotify: Boolean
         get() = p.getBoolean("n_dua", true)
