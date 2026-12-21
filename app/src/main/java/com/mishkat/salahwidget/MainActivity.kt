@@ -587,7 +587,7 @@ class MainActivity : Activity(), SensorEventListener {
             ui.tabHeader(col, "Calendar", false, LocalDate.ofEpochDay(PrayerCalc.today(now)).format(DateTimeFormatter.ofPattern("EEEE d MMMM", en)) + " · " + prefs.place,
                 "${h.first} ${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}", Arabic.hijri(h), gear())
         }
-        ui.pager(col, if (calOffset == 0) "This month" else "Back to this month", "Previous month", "Next month",
+        ui.pager(col, if (calOffset == 0) "This month" else "Back to current month", "Previous month", "Next month",
             { calOffset--; render() }, { calOffset++; render() }, { calOffset = 0; render() })
         val wide = resources.configuration.screenWidthDp >= 600
         val count = if (wide) 2 else 1
