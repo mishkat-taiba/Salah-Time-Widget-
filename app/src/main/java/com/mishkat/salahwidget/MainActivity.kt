@@ -245,8 +245,6 @@ class MainActivity : Activity(), SensorEventListener {
                         addView(ui.text(SunnahText.DIFFERENCES[i], Tok.LABEL, ui.p.muted, lines = 6).apply { setPadding(0, ui.px(4), 0, 0); setLineSpacing(0f, 1.2f) })
                     }, ui.lp())
                 }
-                val c = ui.card(col, Tok.GAP)
-                ui.navRow(c, "Madhhab", MADHHABS[m]) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "madhhab")) }
             }
             "night" -> {
                 ui.header(col, "Witr, Ḍuḥā and Tahajjud", back)
