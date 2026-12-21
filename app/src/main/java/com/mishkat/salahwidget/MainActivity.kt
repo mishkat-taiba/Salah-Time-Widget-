@@ -925,7 +925,15 @@ class MainActivity : Activity(), SensorEventListener {
             ((Math.toDegrees(atan2(sin(Math.toRadians(39.8262) - ln), cos(la) * tan(Math.toRadians(21.4225)) - sin(la) * cos(Math.toRadians(39.8262) - ln))) + 360) % 360).toFloat()
         }
         val dist0 = FloatArray(1).also { Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, it) }
-        ui.tabHeader(col, "Qibla", false, prefs.place, "${bearing0.roundToInt()}\u00B0 from north · ${"%,d".format((dist0[0] / 1000).roundToInt())} km to the Kaaba", null, gear())
+        val camBtn = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(ui.px(1.5f), ui.p.text) }
+            addView(TabIcon(this@MainActivity, "camera", ui.p.text), android.widget.FrameLayout.LayoutParams(ui.px(22), ui.px(22), Gravity.CENTER))
+            contentDescription = "Qibla on the camera"; isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON)).apply { marginStart = ui.px(8) }
+            setOnClickListener { startActivity(Intent(this@MainActivity, QiblaCameraActivity::class.java)) }
+        }
+        val actions = if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) arrayOf(camBtn, gear()) else arrayOf(gear())
+        ui.tabHeader(col, "Qibla", false, prefs.place, "${bearing0.roundToInt()}\u00B0 from north · ${"%,d".format((dist0[0] / 1000).roundToInt())} km to the Kaaba", null, *actions)
         val lat = Math.toRadians(prefs.lat); val lng = Math.toRadians(prefs.lng)
         val kLat = Math.toRadians(21.4225); val kLng = Math.toRadians(39.8262)
         val bearing = ((Math.toDegrees(atan2(sin(kLng - lng), cos(lat) * tan(kLat) - sin(lat) * cos(kLng - lng))) + 360) % 360).toFloat()
@@ -934,8 +942,7 @@ class MainActivity : Activity(), SensorEventListener {
         val v = QiblaView(this, ui.p, bearing)
         qibla = v
         col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
-        val sm = getSystemService(SensorManager::class.java)
-        val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val sensor = if (Compass(this, {}, { _, _ -> }).available) Unit else null
         val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
         tip.addView(accuracyDot, LinearLayout.LayoutParams(ui.px(8), ui.px(8)).apply { topMargin = ui.px(6); marginEnd = ui.px(12) })
@@ -946,38 +953,26 @@ class MainActivity : Activity(), SensorEventListener {
             Tok.LABEL, ui.p.muted, lines = 4).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }, ui.lp())
         tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
-        // the camera view: the Qibla on the live picture, with the phone held upright
-        if (sensor != null && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            val cam = ui.card(col, Tok.GAP)
-            ui.navRow(cam, "Camera view", caption = "Hold the phone up and see the Qibla on the camera picture") {
-                startActivity(Intent(this, QiblaCameraActivity::class.java))
-            }
-            ui.switchRow(cam, "Buzz when facing the Qibla", prefs.qiblaBuzz) { prefs.qiblaBuzz = it }
-        }
         declination = Kaaba.declination(prefs.lat, prefs.lng)
-        if (sensor != null) sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        val cmp = Compass(this, { r ->
+            SensorManager.getOrientation(r, ori)
+            // the compass points to magnetic north; the Qibla's bearing is from true north
+            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 360) % 360).toFloat())
+        }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy() })
+        compass = cmp
+        if (cmp.available) cmp.start()
     }
 
     private fun stopCompass() {
-        if (qibla != null) getSystemService(SensorManager::class.java).unregisterListener(this)
+        compass?.stop(); compass = null
         qibla = null
     }
+    private var compass: Compass? = null
 
     private val rot = FloatArray(9)
     private val ori = FloatArray(3)
-    override fun onSensorChanged(e: SensorEvent) {
-        val v = qibla ?: return
-        SensorManager.getRotationMatrixFromVector(rot, e.values)
-        SensorManager.getOrientation(rot, ori)
-        // the compass points to magnetic north; the Qibla's bearing is from true north
-        v.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 360) % 360).toFloat())
-        // the compass's own estimate of its error, in degrees (not every phone gives one)
-        if (e.values.size > 4 && e.values[4] >= 0f) {
-            val deg = Math.toDegrees(e.values[4].toDouble()).roundToInt().coerceAtLeast(1)
-            if (deg != errDeg) { errDeg = deg; showAccuracy() }
-        }
-    }
-    override fun onAccuracyChanged(s: Sensor?, a: Int) { level = a; showAccuracy() }
+    override fun onSensorChanged(e: SensorEvent) {}
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
 
     /** Compass accuracy as Android reports it (High, Medium, Low, Unreliable), with the error in degrees when known. */
     private fun showAccuracy() {

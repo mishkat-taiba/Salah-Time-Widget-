@@ -33,6 +33,13 @@ class TabIcon(context: Context, private val kind: String, var color: Int) : View
         p.color = color; p.strokeWidth = 1.8f; p.style = Paint.Style.STROKE
         when (kind) {
             "prayers" -> { c.drawCircle(12f, 13f, 7f, p); c.drawLine(3f, 13f, 21f, 13f, p); c.drawLine(12f, 13f, 16f, 8f, p) }
+            "camera" -> {
+                // a camera in outline: body, lens and the top bump
+                c.drawRoundRect(RectF(3f, 7.5f, 21f, 19.5f), 2.8f, 2.8f, p)
+                c.drawCircle(12f, 13.5f, 3.6f, p)
+                val top = Path().apply { moveTo(8.2f, 7.5f); lineTo(9.6f, 5f); lineTo(14.4f, 5f); lineTo(15.8f, 7.5f) }
+                c.drawPath(top, p)
+            }
             "sunnah" -> {
                 // an open book
                 c.drawLine(12f, 6.5f, 12f, 19.5f, p)

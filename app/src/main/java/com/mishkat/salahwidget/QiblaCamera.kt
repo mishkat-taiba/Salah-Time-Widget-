@@ -61,11 +61,65 @@ object Kaaba {
 }
 
 /**
+ * The phone's orientation for the Qibla. The heading comes from the raw accelerometer and magnetometer:
+ * on some phones (Honor and Huawei among them) Android's combined rotation sensor gives a poorer heading.
+ * The combined sensor is still read for its own estimate of the error in degrees, when the phone gives one.
+ * onTurn gets the rotation matrix (device to world: x east, y north, z up).
+ */
+class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, private val onAccuracy: (Int, Float?) -> Unit) : SensorEventListener {
+    private val sm = context.getSystemService(SensorManager::class.java)
+    private val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+    private val rotv = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    val available get() = (accel != null && mag != null) || rotv != null
+    private val raw get() = accel != null && mag != null
+    private val g = FloatArray(3); private val m = FloatArray(3)
+    private var hasG = false; private var hasM = false
+    private val r = FloatArray(9)
+    private var level = -2
+    private var err: Float? = null
+
+    fun start() {
+        if (raw) {
+            sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
+            sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_GAME)
+        }
+        rotv?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+    }
+    fun stop() = sm.unregisterListener(this)
+
+    override fun onSensorChanged(e: SensorEvent) {
+        when (e.sensor.type) {
+            Sensor.TYPE_ACCELEROMETER -> { smooth(g, e.values, hasG, 0.15f); hasG = true }
+            Sensor.TYPE_MAGNETIC_FIELD -> { smooth(m, e.values, hasM, 0.15f); hasM = true }
+            Sensor.TYPE_ROTATION_VECTOR -> {
+                if (e.values.size > 4 && e.values[4] >= 0f) {
+                    val de = Math.toDegrees(e.values[4].toDouble()).toFloat()
+                    if (err == null || abs(de - err!!) >= 0.5f) { err = de; onAccuracy(level, err) }
+                }
+                if (!raw) { SensorManager.getRotationMatrixFromVector(r, e.values); onTurn(r) }
+                return
+            }
+        }
+        if (hasG && hasM && SensorManager.getRotationMatrix(r, null, g, m)) onTurn(r)
+    }
+
+    private fun smooth(out: FloatArray, v: FloatArray, started: Boolean, k: Float) {
+        for (i in 0..2) out[i] = if (started) out[i] + (v[i] - out[i]) * k else v[i]
+    }
+
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {
+        // the magnetometer's accuracy is the compass's (the combined sensor's, where it is the only one)
+        if (s?.type == Sensor.TYPE_MAGNETIC_FIELD || (!raw && s?.type == Sensor.TYPE_ROTATION_VECTOR)) { level = a; onAccuracy(level, err) }
+    }
+}
+
+/**
  * The Qibla through the camera: hold the phone upright and a Kaaba marker sits on the horizon in the
  * Qibla's direction. A line either side of it, as long as the compass's error, shows how far to trust it.
  * Nothing is recorded or saved: the picture is only shown.
  */
-class QiblaCameraActivity : Activity(), SensorEventListener {
+class QiblaCameraActivity : Activity() {
     private lateinit var texture: TextureView
     private lateinit var overlay: QiblaOverlay
     private var camera: CameraDevice? = null
@@ -89,14 +143,13 @@ class QiblaCameraActivity : Activity(), SensorEventListener {
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         declination = Kaaba.declination(prefs.lat, prefs.lng)
-        overlay.buzz = prefs.qiblaBuzz
+        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate() })
     }
+    private lateinit var compass: Compass
 
     override fun onResume() {
         super.onResume()
-        val sm = getSystemService(SensorManager::class.java)
-        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-            ?: run { overlay.noCompass = true; overlay.invalidate() }
+        if (compass.available) compass.start() else { overlay.noCompass = true; overlay.invalidate() }
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), 11); return
         }
@@ -105,7 +158,7 @@ class QiblaCameraActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
-        getSystemService(SensorManager::class.java).unregisterListener(this)
+        compass.stop()
         stopCamera()
     }
 
@@ -198,12 +251,10 @@ class QiblaCameraActivity : Activity(), SensorEventListener {
     // ------------------------------------------------------------ compass
 
     private var declination = 0f
-    private val rot = FloatArray(9)
     private var sinA = 0.0; private var cosA = 1.0
     private var started = false
 
-    override fun onSensorChanged(e: SensorEvent) {
-        SensorManager.getRotationMatrixFromVector(rot, e.values)
+    private fun turn(rot: FloatArray) {
         // where the back camera points: the phone's -Z axis in world terms (x east, y north, z up)
         val east = -rot[2]; val north = -rot[5]; val up = -rot[8]
         val az = atan2(east.toDouble(), north.toDouble())
@@ -214,11 +265,8 @@ class QiblaCameraActivity : Activity(), SensorEventListener {
         val elevation = Math.toDegrees(asin(up.toDouble().coerceIn(-1.0, 1.0))).toFloat()
         // how far the phone is turned about the camera's axis: the horizon is drawn level with the world
         val roll = Math.toDegrees(atan2(rot[6].toDouble(), rot[7].toDouble())).toFloat()
-        val err = if (e.values.size > 4 && e.values[4] >= 0f) Math.toDegrees(e.values[4].toDouble()).toFloat() else null
-        overlay.update(heading, elevation, roll, err)
+        overlay.update(heading, elevation, roll)
     }
-
-    override fun onAccuracyChanged(s: Sensor?, a: Int) { overlay.level = a; overlay.invalidate() }
 }
 
 /** Everything drawn over the camera picture. Colours follow the app's theme. */
@@ -228,8 +276,8 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     var level = -2
     var noCamera = false
     var noCompass = false
-    var buzz = true
-    private var heading = 0f; private var elevation = 0f; private var roll = 0f; private var err: Float? = null
+    var err: Float? = null
+    private var heading = 0f; private var elevation = 0f; private var roll = 0f
     private var have = false
     private var facing = false
 
@@ -242,11 +290,11 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     private val red = 0xFFE8564A.toInt()
     private val panel = if (p.light) (p.card and 0xFFFFFF) or (0xDC shl 24) else (p.bg and 0xFFFFFF) or (0xB4 shl 24)
 
-    fun update(h: Float, e: Float, r: Float, er: Float?) {
-        heading = h; elevation = e; roll = r; err = er; have = true
+    fun update(h: Float, e: Float, r: Float) {
+        heading = h; elevation = e; roll = r; have = true
         val delta = wrap(qibla - heading)
         // the buzz: once on coming within 3°, again only after leaving 5°
-        if (!facing && abs(delta) <= 3f && abs(elevation) < 55f) { facing = true; if (buzz) vibrate() }
+        if (!facing && abs(delta) <= 3f && abs(elevation) < 55f) { facing = true; vibrate() }
         else if (facing && abs(delta) > 5f) facing = false
         invalidate()
     }
