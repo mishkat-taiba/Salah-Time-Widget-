@@ -467,6 +467,13 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var madhhab: Int
         get() = p.getInt("madhhab", MADHHAB_SHAFII).coerceIn(0, 3)
         set(v) = p.edit().putInt("madhhab", v.coerceIn(0, 3)).apply()
+    /** A manual correction to the compass, set by facing a known qibla, in degrees. */
+    var qiblaOffset: Float
+        get() = p.getFloat("qibla_offset", 0f)
+        set(v) = p.edit().putFloat("qibla_offset", v).apply()
+    var qiblaCalibrated: Boolean
+        get() = p.getBoolean("qibla_calibrated", false)
+        set(v) = p.edit().putBoolean("qibla_calibrated", v).apply()
     /** A short buzz when the camera view faces the Qibla. */
     var qiblaBuzz: Boolean
         get() = p.getBoolean("qibla_buzz", true)

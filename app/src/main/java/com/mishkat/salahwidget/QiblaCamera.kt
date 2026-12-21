@@ -138,14 +138,84 @@ class QiblaCameraActivity : Activity() {
         val prefs = Prefs(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         texture = TextureView(this)
-        overlay = QiblaOverlay(this, ui.p, Kaaba.bearing(prefs.lat, prefs.lng), Kaaba.km(prefs.lat, prefs.lng), { finish() })
+        overlay = QiblaOverlay(this, ui.p, Kaaba.bearing(prefs.lat, prefs.lng), Kaaba.km(prefs.lat, prefs.lng), { finish() }, { pill() })
+        qiblaBearing = Kaaba.bearing(prefs.lat, prefs.lng)
         root.addView(texture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        sheet = calibrateSheet(ui)
+        root.addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
         setContentView(root)
+        offset = prefs.qiblaOffset
+        overlay.calibrated = offset.takeIf { prefs.qiblaCalibrated }
         declination = Kaaba.declination(prefs.lat, prefs.lng)
         compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate() })
     }
     private lateinit var compass: Compass
+    private lateinit var sheet: View
+    private var qiblaBearing = 0f
+    private var offset = 0f
+    /** The heading before any manual correction, for calibrating. */
+    private var rawHeading = Float.NaN
+
+    private fun pill() {
+        val prefs = Prefs(this)
+        if (prefs.qiblaCalibrated) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Reset calibration?")
+                .setMessage("The compass will go back to the phone's own reading.")
+                .setPositiveButton("Reset") { _, _ ->
+                    prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f; offset = 0f
+                    overlay.calibrated = null; overlay.invalidate()
+                }
+                .setNegativeButton("Cancel", null).show()
+        } else sheet.visibility = View.VISIBLE
+    }
+
+    /** The instructions for calibrating, opened from the pill: three steps, then Set or Cancel. */
+    private fun calibrateSheet(ui: Ui): View {
+        val col = ui.vertical().apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ui.p.card or 0xFF000000.toInt())
+                cornerRadii = floatArrayOf(ui.px(24).toFloat(), ui.px(24).toFloat(), ui.px(24).toFloat(), ui.px(24).toFloat(), 0f, 0f, 0f, 0f)
+            }
+            setPadding(ui.px(24), ui.px(20), ui.px(24), ui.px(28))
+            visibility = View.GONE; isClickable = true
+        }
+        col.addView(ui.text("Calibrate the compass", 20f, medium = true), ui.lp().apply { bottomMargin = ui.px(14) })
+        listOf("Stand where you know the qibla, such as facing a masjid's miḥrāb.",
+            "Hold the phone upright and point the camera straight at it.",
+            "Tap Set. Mawqut corrects this phone's compass from then on, in the camera and on the dial.").forEachIndexed { i, step ->
+            val row = ui.horizontal().apply { gravity = android.view.Gravity.TOP }
+            row.addView(ui.text("${i + 1}", Tok.LABEL, ui.p.accent, medium = true).apply {
+                gravity = android.view.Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(ui.px(1.5f), ui.p.accent) }
+            }, android.widget.LinearLayout.LayoutParams(ui.px(24), ui.px(24)).apply { marginEnd = ui.px(12) })
+            row.addView(ui.text(step, Tok.BODY, ui.p.text, lines = 4).apply { setLineSpacing(0f, 1.2f) }, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            col.addView(row, ui.lp().apply { bottomMargin = ui.px(12) })
+        }
+        val set = ui.text("Set this as the Qibla", 16f, if (ui.p.light) Color.WHITE else 0xFF141820.toInt(), medium = true).apply {
+            gravity = android.view.Gravity.CENTER; background = ui.round(ui.p.accent, 24f); isClickable = true
+            setOnClickListener {
+                if (rawHeading.isNaN()) return@setOnClickListener
+                // the correction that turns this heading into the Qibla's bearing
+                val o = (((qiblaBearing - rawHeading) + 540f) % 360f) - 180f
+                Prefs(this@QiblaCameraActivity).apply { qiblaOffset = o; qiblaCalibrated = true }
+                offset = o; overlay.calibrated = o; overlay.invalidate()
+                col.visibility = View.GONE
+                android.widget.Toast.makeText(this@QiblaCameraActivity, "Calibrated: corrected by ${abs(o).roundToInt()}\u00B0", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        col.addView(set, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(48)).apply { topMargin = ui.px(8) })
+        col.addView(ui.text("Cancel", Tok.BODY, ui.p.text, medium = true).apply {
+            gravity = android.view.Gravity.CENTER; isClickable = true; setOnClickListener { col.visibility = View.GONE }
+        }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(48)).apply { topMargin = ui.px(4) })
+        return col
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (sheet.visibility == View.VISIBLE) sheet.visibility = View.GONE else super.onBackPressed()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -261,7 +331,8 @@ class QiblaCameraActivity : Activity() {
         // smooth the heading a little, on the circle
         if (!started) { sinA = sin(az); cosA = cos(az); started = true }
         else { sinA += (sin(az) - sinA) * 0.2; cosA += (cos(az) - cosA) * 0.2 }
-        val heading = ((Math.toDegrees(atan2(sinA, cosA)) + declination + 360) % 360).toFloat()
+        rawHeading = ((Math.toDegrees(atan2(sinA, cosA)) + declination + 360) % 360).toFloat()
+        val heading = (rawHeading + offset + 360f) % 360f
         val elevation = Math.toDegrees(asin(up.toDouble().coerceIn(-1.0, 1.0))).toFloat()
         // how far the phone is turned about the camera's axis: the horizon is drawn level with the world
         val roll = Math.toDegrees(atan2(rot[6].toDouble(), rot[7].toDouble())).toFloat()
@@ -270,7 +341,9 @@ class QiblaCameraActivity : Activity() {
 }
 
 /** Everything drawn over the camera picture. Colours follow the app's theme. */
-class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit) : View(context) {
+class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit, private val onPill: () -> Unit) : View(context) {
+    /** The manual correction in degrees, or null when the compass is used as it is. */
+    var calibrated: Float? = null
     var fovX = 60f
     var fovY = 75f
     var level = -2
@@ -308,10 +381,15 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     }
 
     private val backRect = RectF()
+    private val pillRect = RectF()
 
     override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.action == android.view.MotionEvent.ACTION_UP && backRect.contains(ev.x, ev.y)) { onBack(); return true }
-        return ev.action == android.view.MotionEvent.ACTION_DOWN && backRect.contains(ev.x, ev.y)
+        val hit = backRect.contains(ev.x, ev.y) || pillRect.contains(ev.x, ev.y)
+        if (ev.action == android.view.MotionEvent.ACTION_UP) {
+            if (backRect.contains(ev.x, ev.y)) { onBack(); return true }
+            if (pillRect.contains(ev.x, ev.y)) { onPill(); return true }
+        }
+        return ev.action == android.view.MotionEvent.ACTION_DOWN && hit
     }
 
     override fun onDraw(c: Canvas) {
@@ -419,18 +497,15 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         c.drawText(l2, bx, y + dp(15f) + h1 + h2 * 0.85f, t2)
     }
 
+    /** Close: a round X on a soft dark disc, top right. Back closes too. */
     private fun topBar(c: Canvas, w: Float) {
-        val top = dp(36f)
-        val bar = RectF(dp(14f), top, w - dp(14f), top + dp(48f))
-        paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
-        c.drawRoundRect(bar, dp(16f), dp(16f), paint)
-        backRect.set(bar.left, bar.top, bar.left + dp(56f), bar.bottom)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2f); paint.color = p.text; paint.strokeCap = Paint.Cap.ROUND
-        val ay = bar.centerY(); val ax = bar.left + dp(24f)
-        c.drawLine(ax + dp(5f), ay - dp(7f), ax - dp(2f), ay, paint); c.drawLine(ax - dp(2f), ay, ax + dp(5f), ay + dp(7f), paint)
-        text.textSize = dp(17f) * fs; text.color = p.text; text.textAlign = Paint.Align.LEFT
-        text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        c.drawText("Qibla \u00B7 camera", bar.left + dp(48f), ay + text.textSize * 0.35f, text)
+        val r = dp(22f); val cx = w - dp(16f) - r; val cy = dp(40f) + r
+        backRect.set(cx - r - dp(8f), cy - r - dp(8f), cx + r + dp(8f), cy + r + dp(8f))
+        paint.style = Paint.Style.FILL; paint.shader = null; paint.color = 0x73000000
+        c.drawCircle(cx, cy, r, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2.2f); paint.color = Color.WHITE; paint.strokeCap = Paint.Cap.ROUND
+        val a = dp(7f)
+        c.drawLine(cx - a, cy - a, cx + a, cy + a, paint); c.drawLine(cx - a, cy + a, cx + a, cy - a, paint)
     }
 
     private fun accuracy(c: Canvas, w: Float, h: Float) {
@@ -450,7 +525,8 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         val room = w - dp(28f) - dp(52f)
         val lines = wrapText(hint, t2, room)
         val boxH = dp(22f) + text.textSize + dp(6f) + lines.size * t2.textSize * 1.3f
-        val box = RectF(dp(14f), h - dp(40f) - boxH, w - dp(14f), h - dp(40f))
+        val bottom = h - dp(40f) - dp(52f)
+        val box = RectF(dp(14f), bottom - boxH, w - dp(14f), bottom)
         paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
         c.drawRoundRect(box, dp(16f), dp(16f), paint)
         paint.color = col
@@ -459,7 +535,31 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         c.drawText(line, box.left + dp(40f), box.top + dp(11f) + text.textSize * 0.9f, text)
         var y = box.top + dp(17f) + text.textSize + t2.textSize
         for (l in lines) { c.drawText(l, box.left + dp(40f), y, t2); y += t2.textSize * 1.3f }
+        pill(c, w, bottom + dp(12f))
     }
+
+    /** One small pill under the panel: Calibrate, or, while a correction is on, the reminder that resets it. */
+    private fun pill(c: Canvas, w: Float, top: Float) {
+        val cal = calibrated
+        val label = if (cal == null) "Calibrate" else "Manually calibrated \u00B7 ${abs(cal).roundToInt()}\u00B0 \u00B7 Reset"
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = dp(13.5f) * fs; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            color = if (cal == null) p.text else p.accent; textAlign = Paint.Align.CENTER
+        }
+        val dot = if (cal == null) 0f else dp(14f)
+        val pw = tp.measureText(label) + dp(32f) + dot; val ph = dp(32f) * maxOf(1f, fs * 0.9f)
+        pillRect.set(w / 2 - pw / 2, top, w / 2 + pw / 2, top + ph)
+        paint.style = Paint.Style.FILL; paint.shader = null; paint.color = panel
+        c.drawRoundRect(pillRect, ph / 2, ph / 2, paint)
+        if (cal != null) {
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.5f); paint.color = p.accent
+            c.drawRoundRect(pillRect, ph / 2, ph / 2, paint)
+            paint.style = Paint.Style.FILL
+            c.drawCircle(pillRect.left + dp(16f), pillRect.centerY(), dp(3.5f), paint)
+        }
+        c.drawText(label, w / 2 + dot / 2, pillRect.centerY() + tp.textSize * 0.35f, tp)
+    }
+
 
     private fun message(c: Canvas, w: Float, h: Float, title: String, body: String) {
         text.textSize = dp(18f) * fs; text.color = Color.WHITE; text.textAlign = Paint.Align.CENTER

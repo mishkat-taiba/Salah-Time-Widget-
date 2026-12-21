@@ -929,10 +929,9 @@ class MainActivity : Activity(), SensorEventListener {
             background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(ui.px(1.5f), ui.p.text) }
             addView(TabIcon(this@MainActivity, "camera", ui.p.text), android.widget.FrameLayout.LayoutParams(ui.px(22), ui.px(22), Gravity.CENTER))
             contentDescription = "Qibla on the camera"; isClickable = true; isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON)).apply { marginStart = ui.px(8) }
             setOnClickListener { startActivity(Intent(this@MainActivity, QiblaCameraActivity::class.java)) }
         }
-        val actions = if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) arrayOf(camBtn, gear()) else arrayOf(gear())
+        val actions = arrayOf(gear())
         ui.tabHeader(col, "Qibla", false, prefs.place, "${bearing0.roundToInt()}\u00B0 from north · ${"%,d".format((dist0[0] / 1000).roundToInt())} km to the Kaaba", null, *actions)
         val lat = Math.toRadians(prefs.lat); val lng = Math.toRadians(prefs.lng)
         val kLat = Math.toRadians(21.4225); val kLng = Math.toRadians(39.8262)
@@ -941,7 +940,27 @@ class MainActivity : Activity(), SensorEventListener {
         Location.distanceBetween(prefs.lat, prefs.lng, 21.4225, 39.8262, dist)
         val v = QiblaView(this, ui.p, bearing)
         qibla = v
-        col.addView(v, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
+        // the dial, with the camera button beside the turn readout
+        val dialBox = FrameLayout(this)
+        dialBox.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)))
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+            dialBox.addView(camBtn, FrameLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON), Gravity.TOP or Gravity.END).apply { topMargin = ui.px(45); marginEnd = ui.px(48) })
+        col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
+        // while a manual correction is on, say so under the dial, with a way to reset it
+        if (prefs.qiblaCalibrated) {
+            val mark = ui.text("\u25CF  Manually calibrated \u00B7 ${abs(prefs.qiblaOffset).roundToInt()}\u00B0 \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
+                gravity = Gravity.CENTER; setPadding(ui.px(14), ui.px(8), ui.px(14), ui.px(8))
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(20).toFloat(); setStroke(ui.px(1.5f), ui.p.accent) }
+                isClickable = true
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Reset calibration?")
+                        .setMessage("The compass will go back to the phone's own reading.")
+                        .setPositiveButton("Reset") { _, _ -> prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f; render() }
+                        .setNegativeButton("Cancel", null).show()
+                }
+            }
+            col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL; addView(mark) }, ui.lp().apply { topMargin = ui.px(8) })
+        }
         val sensor = if (Compass(this, {}, { _, _ -> }).available) Unit else null
         val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
@@ -957,7 +976,7 @@ class MainActivity : Activity(), SensorEventListener {
         val cmp = Compass(this, { r ->
             SensorManager.getOrientation(r, ori)
             // the compass points to magnetic north; the Qibla's bearing is from true north
-            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 360) % 360).toFloat())
+            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + (if (prefs.qiblaCalibrated) prefs.qiblaOffset else 0f) + 360) % 360).toFloat())
         }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy() })
         compass = cmp
         if (cmp.available) cmp.start()
