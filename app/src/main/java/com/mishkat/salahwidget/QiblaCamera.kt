@@ -200,7 +200,7 @@ class QiblaCameraActivity : Activity() {
                 // the correction that turns this heading into the Qibla's bearing
                 val o = (((qiblaBearing - rawHeading) + 540f) % 360f) - 180f
                 Prefs(this@QiblaCameraActivity).apply { qiblaOffset = o; qiblaCalibrated = true }
-                offset = o; overlay.calibrated = o; overlay.invalidate()
+                offset = o; this@QiblaCameraActivity.overlay.calibrated = o; this@QiblaCameraActivity.overlay.invalidate()
                 col.visibility = View.GONE
                 android.widget.Toast.makeText(this@QiblaCameraActivity, "Calibrated: corrected by ${abs(o).roundToInt()}\u00B0", android.widget.Toast.LENGTH_SHORT).show()
             }
