@@ -138,7 +138,7 @@ class QiblaCameraActivity : Activity() {
         val prefs = Prefs(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         texture = TextureView(this)
-        overlay = QiblaOverlay(this, ui.p, Kaaba.bearing(prefs.lat, prefs.lng), Kaaba.km(prefs.lat, prefs.lng), { finish() }, { pill() })
+        overlay = QiblaOverlay(this, ui.p, Kaaba.bearing(prefs.lat, prefs.lng), Kaaba.km(prefs.lat, prefs.lng), { finish() }, { pill() }, { calibrate.show() })
         qiblaBearing = Kaaba.bearing(prefs.lat, prefs.lng)
         root.addView(texture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -148,10 +148,12 @@ class QiblaCameraActivity : Activity() {
         offset = prefs.qiblaOffset
         overlay.calibrated = offset.takeIf { prefs.qiblaCalibrated }
         declination = Kaaba.declination(prefs.lat, prefs.lng)
-        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate() })
+        calibrate = CalibrateSheet(this, ui)
+        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate(); calibrate.update(lvl, er) })
     }
     private lateinit var compass: Compass
     private lateinit var sheet: View
+    private lateinit var calibrate: CalibrateSheet
     private var qiblaBearing = 0f
     private var offset = 0f
     /** The heading before any manual correction, for calibrating. */
@@ -161,7 +163,7 @@ class QiblaCameraActivity : Activity() {
         val prefs = Prefs(this)
         if (prefs.qiblaCalibrated) {
             android.app.AlertDialog.Builder(this)
-                .setTitle("Reset calibration?")
+                .setTitle("Reset the alignment?")
                 .setMessage("The compass will go back to the phone's own reading.")
                 .setPositiveButton("Reset") { _, _ ->
                     prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f; offset = 0f
@@ -171,7 +173,7 @@ class QiblaCameraActivity : Activity() {
         } else sheet.visibility = View.VISIBLE
     }
 
-    /** The instructions for calibrating, opened from the pill: three steps, then Set or Cancel. */
+    /** Aligning to a known qibla, opened from the pill: three steps, then Set or Cancel. */
     private fun calibrateSheet(ui: Ui): View {
         val col = ui.vertical().apply {
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -181,7 +183,8 @@ class QiblaCameraActivity : Activity() {
             setPadding(ui.px(24), ui.px(20), ui.px(24), ui.px(28))
             visibility = View.GONE; isClickable = true
         }
-        col.addView(ui.text("Calibrate the compass", 20f, medium = true), ui.lp().apply { bottomMargin = ui.px(14) })
+        col.addView(ui.text("Align to a known Qibla", 20f, medium = true), ui.lp().apply { bottomMargin = ui.px(6) })
+        col.addView(ui.text("Calibrate first. Align only if it is still off.", Tok.LABEL, ui.p.muted, lines = 2), ui.lp().apply { bottomMargin = ui.px(14) })
         listOf("Stand where you know the qibla, such as facing a masjid's miḥrāb.",
             "Hold the phone upright and point the camera straight at it.",
             "Tap Set. Mawqut corrects this phone's compass from then on, in the camera and on the dial.").forEachIndexed { i, step ->
@@ -202,7 +205,7 @@ class QiblaCameraActivity : Activity() {
                 Prefs(this@QiblaCameraActivity).apply { qiblaOffset = o; qiblaCalibrated = true }
                 offset = o; this@QiblaCameraActivity.overlay.calibrated = o; this@QiblaCameraActivity.overlay.invalidate()
                 col.visibility = View.GONE
-                android.widget.Toast.makeText(this@QiblaCameraActivity, "Calibrated: corrected by ${abs(o).roundToInt()}\u00B0", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@QiblaCameraActivity, "Aligned: corrected by ${abs(o).roundToInt()}\u00B0", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         col.addView(set, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(48)).apply { topMargin = ui.px(8) })
@@ -341,7 +344,7 @@ class QiblaCameraActivity : Activity() {
 }
 
 /** Everything drawn over the camera picture. Colours follow the app's theme. */
-class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit, private val onPill: () -> Unit) : View(context) {
+class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit, private val onPill: () -> Unit, private val onCalibrate: () -> Unit) : View(context) {
     /** The manual correction in degrees, or null when the compass is used as it is. */
     var calibrated: Float? = null
     var fovX = 60f
@@ -382,10 +385,12 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
 
     private val backRect = RectF()
     private val pillRect = RectF()
+    private val calRect = RectF()
 
     override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-        val hit = backRect.contains(ev.x, ev.y) || pillRect.contains(ev.x, ev.y)
+        val hit = backRect.contains(ev.x, ev.y) || pillRect.contains(ev.x, ev.y) || calRect.contains(ev.x, ev.y)
         if (ev.action == android.view.MotionEvent.ACTION_UP) {
+            if (calRect.contains(ev.x, ev.y)) { onCalibrate(); return true }
             if (backRect.contains(ev.x, ev.y)) { onBack(); return true }
             if (pillRect.contains(ev.x, ev.y)) { onPill(); return true }
         }
@@ -519,12 +524,14 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         val line = "Compass accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
         val hint = if (level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || level == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)
             "Face the middle of the line. The arrow marks the exact bearing."
-        else "Move the phone in a figure of eight, away from cars, speakers and metal."
+        else "Calibrate to improve it."
         text.textSize = dp(15f) * fs; text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         val t2 = Paint(text).apply { textSize = dp(12.5f) * fs; typeface = android.graphics.Typeface.DEFAULT; color = p.muted; textAlign = Paint.Align.LEFT }
         val room = w - dp(28f) - dp(52f)
         val lines = wrapText(hint, t2, room)
-        val boxH = dp(22f) + text.textSize + dp(6f) + lines.size * t2.textSize * 1.3f
+        val calTp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(13f) * fs; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL); color = p.text; textAlign = Paint.Align.CENTER }
+        val calH = dp(30f) * maxOf(1f, fs * 0.9f)
+        val boxH = dp(22f) + text.textSize + dp(6f) + lines.size * t2.textSize * 1.3f + dp(10f) + calH
         val bottom = h - dp(40f) - dp(52f)
         val box = RectF(dp(14f), bottom - boxH, w - dp(14f), bottom)
         paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
@@ -535,13 +542,20 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         c.drawText(line, box.left + dp(40f), box.top + dp(11f) + text.textSize * 0.9f, text)
         var y = box.top + dp(17f) + text.textSize + t2.textSize
         for (l in lines) { c.drawText(l, box.left + dp(40f), y, t2); y += t2.textSize * 1.3f }
+        // Calibrate: an outlined button inside the panel, under the reading it improves
+        val cw = calTp.measureText("Calibrate") + dp(32f)
+        val ct = y - t2.textSize + dp(10f)
+        calRect.set(box.left + dp(40f), ct, box.left + dp(40f) + cw, ct + calH)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.5f); paint.color = p.text
+        c.drawRoundRect(calRect, calH / 2, calH / 2, paint)
+        c.drawText("Calibrate", calRect.centerX(), calRect.centerY() + calTp.textSize * 0.35f, calTp)
         pill(c, w, bottom + dp(12f))
     }
 
-    /** One small pill under the panel: Calibrate, or, while a correction is on, the reminder that resets it. */
+    /** One small pill under the panel: Align to a known Qibla, or, while that correction is on, the reminder that resets it. */
     private fun pill(c: Canvas, w: Float, top: Float) {
         val cal = calibrated
-        val label = if (cal == null) "Calibrate" else "Manually calibrated \u00B7 ${abs(cal).roundToInt()}\u00B0 \u00B7 Reset"
+        val label = if (cal == null) "Align to a known Qibla" else "Aligned to a known Qibla \u00B7 ${abs(cal).roundToInt()}\u00B0 \u00B7 Reset"
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = dp(13.5f) * fs; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             color = if (cal == null) p.text else p.accent; textAlign = Paint.Align.CENTER
@@ -581,5 +595,94 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         }
         if (cur.isNotEmpty()) out += cur
         return out
+    }
+}
+
+/** A figure of eight with a phone moving along it: how to calibrate the compass. */
+class FigureEight(context: Context, private val col: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val start = System.currentTimeMillis()
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val cx = w / 2; val cy = h / 2
+        val ax = w * 0.36f; val ay = h * 0.32f
+        val path = Path()
+        for (i in 0..120) {
+            val t = i / 120.0 * 2 * Math.PI
+            val x = cx + ax * sin(t).toFloat(); val y = cy + ay * sin(2 * t).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        val d = resources.displayMetrics.density
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3 * d; paint.color = col; paint.strokeJoin = Paint.Join.ROUND
+        c.drawPath(path, paint)
+        // the phone, once round the figure every 3 s, tilting as it goes
+        val t = ((System.currentTimeMillis() - start) % 3000) / 3000.0 * 2 * Math.PI
+        val x = cx + ax * sin(t).toFloat(); val y = cy + ay * sin(2 * t).toFloat()
+        c.save(); c.rotate((25 * cos(t)).toFloat(), x, y)
+        val pw = 13 * d; val ph = 24 * d
+        paint.style = Paint.Style.FILL; paint.color = 0xFFECEFF4.toInt()
+        c.drawRoundRect(RectF(x - pw, y - ph, x + pw, y + ph), 4 * d, 4 * d, paint)
+        paint.color = 0xFF17243A.toInt()
+        c.drawRoundRect(RectF(x - pw + 3 * d, y - ph + 4 * d, x + pw - 3 * d, y + ph - 6 * d), 2 * d, 2 * d, paint)
+        c.restore()
+        postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * Calibrate the compass: the figure of eight, with the accuracy shown live. It closes by itself once the
+ * accuracy is High. It changes no setting; it lets the phone's magnetometer settle.
+ */
+class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
+    private var dialog: android.app.Dialog? = null
+    private var status: android.widget.TextView? = null
+    private var dot: View? = null
+
+    fun show() {
+        val col = ui.vertical().apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ui.p.card or 0xFF000000.toInt())
+                val r = ui.px(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            setPadding(ui.px(24), ui.px(20), ui.px(24), ui.px(24))
+        }
+        col.addView(ui.text("Calibrate the compass", 20f, medium = true), ui.lp().apply { bottomMargin = ui.px(8) })
+        col.addView(FigureEight(activity, ui.p.accent), ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(150)))
+        col.addView(ui.text("Move the phone in a figure of eight, tilting and turning it as you go, three or four times. Stay away from metal and electronics.",
+            Tok.BODY, ui.p.text, lines = 6).apply { setLineSpacing(0f, 1.2f) }, ui.lp().apply { topMargin = ui.px(8); bottomMargin = ui.px(14) })
+        val row = ui.horizontal().apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        dot = View(activity).also { row.addView(it, android.widget.LinearLayout.LayoutParams(ui.px(10), ui.px(10)).apply { marginEnd = ui.px(10) }) }
+        status = ui.text("Checking\u2026", Tok.BODY, ui.p.text, medium = true, lines = 2).also { row.addView(it, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+        col.addView(row, ui.lp())
+        col.addView(ui.text("Closes by itself when accuracy is High.", Tok.LABEL, ui.p.muted, lines = 2), ui.lp().apply { topMargin = ui.px(8) })
+        col.addView(ui.text("Done", Tok.BODY, ui.p.text, medium = true).apply {
+            gravity = android.view.Gravity.CENTER; isClickable = true; setOnClickListener { dialog?.dismiss() }
+        }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(48)).apply { topMargin = ui.px(8) })
+        dialog = android.app.Dialog(activity).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(col)
+            window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setGravity(android.view.Gravity.BOTTOM)
+            }
+            setOnDismissListener { dialog = null }
+            show()
+        }
+    }
+
+    /** The compass's accuracy as it changes; at High the sheet closes. */
+    fun update(level: Int, err: Float?) {
+        val s = status ?: return
+        val (word, colour) = when (level) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to 0xFF7BC79A.toInt()
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to ui.p.accent
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Low" to 0xFFE08A6B.toInt()
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
+            else -> return
+        }
+        val high = level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+        s.text = "Accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "") + if (high) "  \u2713" else "  \u2026keep going"
+        dot?.background = ui.oval(colour)
+        if (high) s.postDelayed({ dialog?.dismiss() }, 900)
     }
 }

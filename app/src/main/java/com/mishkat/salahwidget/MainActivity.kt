@@ -950,12 +950,12 @@ class MainActivity : Activity(), SensorEventListener {
         col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
         // while a manual correction is on, say so under the dial, with a way to reset it
         if (prefs.qiblaCalibrated) {
-            val mark = ui.text("\u25CF  Manually calibrated \u00B7 ${abs(prefs.qiblaOffset).roundToInt()}\u00B0 \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
+            val mark = ui.text("\u25CF  Aligned to a known Qibla \u00B7 ${abs(prefs.qiblaOffset).roundToInt()}\u00B0 \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
                 gravity = Gravity.CENTER; setPadding(ui.px(14), ui.px(8), ui.px(14), ui.px(8))
                 background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(20).toFloat(); setStroke(ui.px(1.5f), ui.p.accent) }
                 isClickable = true
                 setOnClickListener {
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Reset calibration?")
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Reset the alignment?")
                         .setMessage("The compass will go back to the phone's own reading.")
                         .setPositiveButton("Reset") { _, _ -> prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f; render() }
                         .setNegativeButton("Cancel", null).show()
@@ -970,8 +970,14 @@ class MainActivity : Activity(), SensorEventListener {
         val tt = ui.vertical()
         accuracyText = ui.text(if (sensor == null) "No compass on this phone" else "Checking the compass\u2026", Tok.BODY)
         tt.addView(accuracyText, ui.lp())
-        tt.addView(ui.text(if (sensor == null) "Use the bearing above with a separate compass." else "Hold the phone flat, away from metal. When the gold arc closes, you are facing the Qibla. If it drifts, move the phone in a figure of eight.",
+        tt.addView(ui.text(if (sensor == null) "Use the bearing above with a separate compass." else "Hold the phone flat, away from metal. When the gold arc closes, you are facing the Qibla.",
             Tok.LABEL, ui.p.muted, lines = 4).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }, ui.lp())
+        val calSheet = CalibrateSheet(this, ui)
+        if (sensor != null) tt.addView(ui.text("Calibrate", Tok.LABEL, ui.p.text, medium = true).apply {
+            gravity = Gravity.CENTER; setPadding(ui.px(16), ui.px(6), ui.px(16), ui.px(6)); minHeight = ui.px(36)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(18).toFloat(); setStroke(ui.px(1.5f), ui.p.text) }
+            isClickable = true; setOnClickListener { calSheet.show() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10) })
         tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
         declination = Kaaba.declination(prefs.lat, prefs.lng)
@@ -979,7 +985,7 @@ class MainActivity : Activity(), SensorEventListener {
             SensorManager.getOrientation(r, ori)
             // the compass points to magnetic north; the Qibla's bearing is from true north
             qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + (if (prefs.qiblaCalibrated) prefs.qiblaOffset else 0f) + 360) % 360).toFloat())
-        }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy() })
+        }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy(); calSheet.update(lvl, er) })
         compass = cmp
         if (cmp.available) cmp.start()
     }
