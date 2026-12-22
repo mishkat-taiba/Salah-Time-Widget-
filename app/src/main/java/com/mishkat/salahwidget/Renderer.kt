@@ -259,7 +259,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
      * The widget's background: the theme's ground as one rounded box, with a scatter of faint stars
      * gathered in the top corner (dark themes only). Drawn at low resolution and stretched, so it stays small.
      */
-    fun sky(wDp: Int, hDp: Int, opacity: Int, small: Boolean = false, clockTop: Boolean = false): Bitmap {
+    fun sky(wDp: Int, hDp: Int, opacity: Int, small: Boolean = false, clockTop: Boolean = false, low: Boolean = false): Bitmap {
         // finer where the Kaaba is drawn, so its edges stay sharp
         val k = if (clockTop && look.motif == Motifs.MAKKAH) 2.5f else 1.5f
         val w = (wDp * k).toInt().coerceAtLeast(10); val h = (hDp * k).toInt().coerceAtLeast(10)
@@ -271,7 +271,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, ground)
         // the theme's picture stays inside the box, its rounded corners included
         c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW) })
-        Motifs.draw(c, w.toFloat(), h.toFloat(), k, look.motif, look.tint, opacity / 100f, small, clockTop)
+        Motifs.draw(c, w.toFloat(), h.toFloat(), k, look.motif, look.tint, opacity / 100f, small, clockTop, low = low)
         return bmp
     }
 

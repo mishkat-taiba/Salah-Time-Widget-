@@ -35,7 +35,9 @@ object OtherWidgets {
             // a 1x1 is drawn square, centred in its cell, however tall the cell is
             val square = layout == R.layout.widget_ring || layout == R.layout.widget_hijri
             val bw = if (square) minOf(wDp, hDp) else wDp; val bh = if (square) minOf(wDp, hDp) else hDp
-            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(bw, bh, prefs.bgOpacity, square))
+            v.setImageViewBitmap(R.id.bg_img, Renderer(density, 1f, "sans-serif", 1f, theme).sky(bw, bh, prefs.bgOpacity, square,
+                // behind a full grid or page of text, the picture keeps low
+                low = layout == R.layout.widget_month || layout == R.layout.widget_dua))
             v.setViewVisibility(R.id.bg_img, View.VISIBLE)
         } else v.setViewVisibility(R.id.bg_img, View.GONE)
         return Base(v, wDp, hDp, density, theme, ink, r)
@@ -220,10 +222,11 @@ object OtherWidgets {
         val extra = if (prefs.widgetThemeResolved == Motifs.PAPER) 8 else 0
         v.setViewPadding(R.id.m_root, ((16 + extra) * b.density).toInt(), (16 * b.density).toInt(), (16 * b.density).toInt(), (16 * b.density).toInt())
         val wPx = ((b.wDp - 32 - extra) * b.density).toInt().coerceAtLeast((150 * b.density).toInt())
-        // the grid is drawn for the smallest height the launcher reports and shown from the top, so it fills the width
-        // and is never shrunk into a band with empty space above it
+        // The launcher reports two heights: upright, the widget is its MAX height tall; on its side, its MIN height.
+        // The grid is drawn for the one in use, so its rows fill the widget instead of crowding into the top half.
         val minH = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).takeIf { it > 0 } ?: b.hDp
-        val hPx = ((minOf(b.hDp, minH) - 32 - 26 - 2 - maxOf(32f, 16 * context.resources.configuration.fontScale) - 4) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
+        val sideways = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val hPx = ((if (sideways) minOf(b.hDp, minH) else b.hDp) - 32 - 26 - 2 - maxOf(32f, 16 * context.resources.configuration.fontScale) - 4) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
         v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, cells, first))
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
         v.setInt(R.id.logo, "setColorFilter", b.ink.fill)

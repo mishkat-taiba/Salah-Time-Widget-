@@ -56,26 +56,23 @@ run() { # condition size(unused) density fontscale theme
     shot "widget-$kind"
     k=$((k + 1))
   done
-  # The compact widget and the ring in each theme, to see each theme's picture
+  # Every widget in every theme, to check each matches its theme; and the app's main pages in each theme (not Clear)
   for t in 0 1 2 3 4 5 6 7 8 9; do
-    for pair in full:0:50 two:1:20 ring:3:30; do
-      IFS=: read -r kind kk base <<< "$pair"
+    k=0
+    for kind in full two one ring hijri month dua; do
       adb shell am force-stop $PKG
-      adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((base + t)) --ei qa_kind $kk --ei qa_wtheme $t >/dev/null
+      adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((100 + t * 10 + k)) --ei qa_kind $k --ei qa_wtheme $t >/dev/null
       sleep 3
       adb exec-out screencap -p > "$OUT/$COND/theme$t-$kind.png"
+      k=$((k + 1))
     done
-  done
-  # The calendar and the month widget in the light and gold themes
-  for t in 4 5 8; do
-    adb shell am force-stop $PKG
-    adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme $t --ei qa_setup 0 --es tab calendar >/dev/null
-    sleep 4
-    adb exec-out screencap -p > "$OUT/$COND/theme$t-calendar.png"
-    adb shell am force-stop $PKG
-    adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((70 + t)) --ei qa_kind 5 --ei qa_wtheme $t >/dev/null
-    sleep 3
-    adb exec-out screencap -p > "$OUT/$COND/theme$t-month.png"
+    [ $t = 7 ] && continue
+    for pg in today:prayers calendar:calendar qibla:qibla; do
+      adb shell am force-stop $PKG
+      adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme $t --ei qa_setup 0 --es tab "${pg#*:}" >/dev/null
+      sleep 5
+      adb exec-out screencap -p > "$OUT/$COND/theme$t-app-${pg%%:*}.png"
+    done
   done
   # Switching to Smoked Glass from inside the app, then scrolling: no old frames may be left behind
   adb shell am force-stop $PKG

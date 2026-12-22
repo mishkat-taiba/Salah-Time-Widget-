@@ -37,13 +37,13 @@ object Motifs {
      * app: behind the app's pages, where every corner has text: the paper without its star. inset: the status bar over the top.
      * clockTop: the widget opens with the clock and the weather, so the picture is placed clear of them.
      */
-    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean, clockTop: Boolean = false, app: Boolean = false, inset: Float = 0f) {
+    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean, clockTop: Boolean = false, app: Boolean = false, inset: Float = 0f, low: Boolean = false) {
         if (fa <= 0f) return
         when (theme) {
             NAVY -> stars(c, w, h, u, fa, small)
             CLASSIC -> lattice(c, w, h, u, ground, fa, small)
             GREEN -> palms(c, w, h, u, ground, fa, small)
-            DESERT -> mountains(c, w, h, u, ground, fa, small)
+            DESERT -> mountains(c, w, h, u, ground, fa, small, low)
             PAPER -> paper(c, w, h, u, fa, small || app, clockTop, margin = if (small) 8f else 10f)
             MAKKAH -> rings(c, w, h, u, fa, small, clockTop)
             MARBLE -> marble(c, w, h, fa)
@@ -243,16 +243,16 @@ object Motifs {
         }
     }
 
-    private fun mountains(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean) {
+    private fun mountains(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean, low: Boolean = false) {
         val rnd = Random(7); val sp = fill()
-        repeat(if (small) 14 else 22) {
+        repeat(if (small) 28 else 45) {
             val x = rnd.nextFloat() * w; val y = rnd.nextFloat().pow(1.6f) * h * 0.45f
             sp.color = argb(0xFFF5E0, fa * (0.15f + 0.35f * rnd.nextFloat()))
             c.drawCircle(x, y, (0.5f + rnd.nextFloat() * 0.7f) * u * 0.8f, sp)
         }
         val sand = 0xFFA98C66.toInt()
         // the range's height follows the box up to a point, so on a tall app screen it stays in the lower part
-        val hh = min(h, 410 * u)
+        val hh = min(h, 410 * u) * (if (low) 0.42f else 1f)
         // Jabal al-Nur: a steep, near-symmetric cone on the right with a small notch at the summit, rising from low hills
         fun far(x: Float): Float {
             val d = abs(x - 0.74f) / 0.15f
