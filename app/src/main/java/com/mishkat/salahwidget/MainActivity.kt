@@ -956,6 +956,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         dialBox.addView(mapBtn, FrameLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON), Gravity.TOP or Gravity.START).apply { topMargin = ui.px(45); marginStart = ui.px(48) })
         col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
+        val sensor = if (Compass(this, {}, { _, _ -> }).available) Unit else null
         val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
         tip.addView(accuracyDot, LinearLayout.LayoutParams(ui.px(8), ui.px(8)).apply { topMargin = ui.px(6); marginEnd = ui.px(12) })
