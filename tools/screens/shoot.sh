@@ -77,6 +77,23 @@ run() { # condition size(unused) density fontscale theme
     sleep 3
     adb exec-out screencap -p > "$OUT/$COND/theme$t-month.png"
   done
+  # Switching to Smoked Glass from inside the app, then scrolling: no old frames may be left behind
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme 2 --ei qa_setup 0 --es qa_settings appearance >/dev/null
+  sleep 4
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/u.xml | grep -o 'text="Smoked Glass"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]' | head -1 | tr -d '[]')
+  if [ -n "$B" ]; then
+    adb shell input tap $((${B%,*} + 60)) $((${B#*,} + 20)); sleep 3
+    adb exec-out screencap -p > "$OUT/$COND/switch-glass-1.png"
+    adb shell input swipe 540 1700 540 900 300; adb shell input swipe 540 900 540 1700 300; sleep 1
+    adb exec-out screencap -p > "$OUT/$COND/switch-glass-2.png"
+    adb shell input keyevent 4; sleep 3
+    adb shell input swipe 540 1700 540 700 300; sleep 1
+    adb exec-out screencap -p > "$OUT/$COND/switch-glass-3.png"
+    adb shell input swipe 540 700 540 1700 300; sleep 1
+    adb exec-out screencap -p > "$OUT/$COND/switch-glass-4.png"
+  fi
   # Occasion page and the year ahead
   for sub in occasion:isra year; do
     adb shell am force-stop $PKG

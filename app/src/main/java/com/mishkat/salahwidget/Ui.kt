@@ -148,6 +148,7 @@ class Ui(val a: Activity) {
 
     fun applyWindow() {
         val w = a.window
+        w.decorView // made first: making it later would put the bars' contrast scrim back
         if (glass) {
             // Smoked Glass: the home-screen wallpaper behind the app, frosted where the phone allows it
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
@@ -158,6 +159,9 @@ class Ui(val a: Activity) {
             }
             w.statusBarColor = Color.TRANSPARENT
             w.navigationBarColor = Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= 29) { w.isStatusBarContrastEnforced = false; w.isNavigationBarContrastEnforced = false }
+            @Suppress("DEPRECATION")
+            w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             return
         }
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)

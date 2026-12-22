@@ -102,6 +102,7 @@ class MainActivity : Activity(), SensorEventListener {
             else -> { tab = t; if (intent?.hasExtra("qa_sub") != true) sub = null }
         }
         i?.removeExtra("tab")
+        i?.getStringExtra("keep_sub")?.let { sub = it; i.removeExtra("keep_sub") }
     }
 
     override fun onResume() {
@@ -129,8 +130,15 @@ class MainActivity : Activity(), SensorEventListener {
     // ---------------------------------------------------------------- frame
 
     private fun render() {
-        // switching to or from Smoked Glass needs a new window: remake the screen
-        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) { recreate(); return }
+        if (isFinishing) return
+        // Switching to or from Smoked Glass needs a new window. recreate() keeps the old one, which is solid: nothing
+        // clears it behind the see-through page, and old frames pile up. So a new screen takes this one's place.
+        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("tab", tab).putExtra("keep_sub", sub)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return
+        }
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
         stopCompass()

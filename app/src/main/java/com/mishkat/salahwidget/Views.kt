@@ -105,6 +105,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
     var live = true
     /** Another day: the next morning's sunrise, for the length of the night. */
     var nightEnd = 0L
+    private val glass = Prefs(ctx).theme == THEME_GLASS
     private val d = resources.displayMetrics.density
     private val fs = resources.configuration.fontScale
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -131,7 +132,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         // Another day: drawn as if just after sunset, so the whole daylight arc is lit
         val now = if (live) System.currentTimeMillis() else sunset + 1
 
-        line.color = p.line.let { if (p.light) dim(p.muted, 0.5f) else ringColour() }
+        // over the wallpaper a grey ring can vanish: on Smoked Glass it is see-through white
+        line.color = if (glass) 0x80FFFFFF.toInt() else if (p.light) dim(p.muted, 0.5f) else ringColour()
         line.strokeWidth = 2 * d
         c.drawLine(cx - r - 34 * d, cy, cx + r + 34 * d, cy, line)
         line.strokeWidth = 2.5f * d

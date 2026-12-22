@@ -47,7 +47,7 @@ open class SettingsActivity : Activity() {
             // Opened from a widget (when added, or from its own settings): the widget is kept whatever happens here
             setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             stack.add("widget")
-        } else stack.add(intent.getStringExtra("page") ?: "home")
+        } else intent.getStringArrayListExtra("stack")?.let { stack.addAll(it) } ?: stack.add(intent.getStringExtra("page") ?: "home")
         render()
     }
 
@@ -92,8 +92,14 @@ open class SettingsActivity : Activity() {
     }
 
     private fun render() {
-        // switching to or from Smoked Glass needs a new window: remake the screen
-        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) { recreate(); return }
+        if (isFinishing) return
+        // switching to or from Smoked Glass needs a new window, so a new screen takes this one's place (see MainActivity)
+        if ((Prefs(this).theme == THEME_GLASS) != madeGlass) {
+            startActivity(Intent(this, javaClass).putStringArrayListExtra("stack", stack).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return
+        }
         // leaving the Adhan voice page stops any recording being heard
         if (stack.last() != "voice") stopPreview()
         // Redrawing the same page keeps its scroll position, so nothing jumps
