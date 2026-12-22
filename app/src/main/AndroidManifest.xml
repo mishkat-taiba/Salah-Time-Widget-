@@ -167,6 +167,10 @@
                 android:resource="@xml/widget_info_dua" />
         </receiver>
         <activity
+            android:name=".QiblaMapActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <activity
             android:name=".QiblaCameraActivity"
             android:exported="false"
             android:screenOrientation="portrait"

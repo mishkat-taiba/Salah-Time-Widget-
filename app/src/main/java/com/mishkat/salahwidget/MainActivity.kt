@@ -947,23 +947,15 @@ class MainActivity : Activity(), SensorEventListener {
         dialBox.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)))
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
             dialBox.addView(camBtn, FrameLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON), Gravity.TOP or Gravity.END).apply { topMargin = ui.px(45); marginEnd = ui.px(48) })
-        col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
-        // while a manual correction is on, say so under the dial, with a way to reset it
-        if (prefs.qiblaCalibrated) {
-            val mark = ui.text("\u25CF  Aligned to a known Qibla \u00B7 " + (if (alignHere(this)) "${abs(prefs.qiblaOffset).roundToInt()}\u00B0" else "paused here") + " \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
-                gravity = Gravity.CENTER; setPadding(ui.px(14), ui.px(8), ui.px(14), ui.px(8))
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(20).toFloat(); setStroke(ui.px(1.5f), ui.p.accent) }
-                isClickable = true
-                setOnClickListener {
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Reset the alignment?")
-                        .setMessage("The compass will go back to the phone's own reading.")
-                        .setPositiveButton("Reset") { _, _ -> prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f; render() }
-                        .setNegativeButton("Cancel", null).show()
-                }
-            }
-            col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL; addView(mark) }, ui.lp().apply { topMargin = ui.px(8) })
+        // the map: the Qibla line over the streets, with no compass; mirrored on the left of the readout
+        val mapBtn = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(ui.px(1.5f), ui.p.text) }
+            addView(TabIcon(this@MainActivity, "map", ui.p.text), android.widget.FrameLayout.LayoutParams(ui.px(22), ui.px(22), Gravity.CENTER))
+            contentDescription = "Qibla on a map"; isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, QiblaMapActivity::class.java)) }
         }
-        val sensor = if (Compass(this, {}, { _, _ -> }).available) Unit else null
+        dialBox.addView(mapBtn, FrameLayout.LayoutParams(ui.px(Tok.BUTTON), ui.px(Tok.BUTTON), Gravity.TOP or Gravity.START).apply { topMargin = ui.px(45); marginStart = ui.px(48) })
+        col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
         val tip = ui.horizontal().apply { gravity = Gravity.TOP; background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         accuracyDot = View(this).apply { background = ui.oval(ui.p.muted) }
         tip.addView(accuracyDot, LinearLayout.LayoutParams(ui.px(8), ui.px(8)).apply { topMargin = ui.px(6); marginEnd = ui.px(12) })
@@ -982,11 +974,10 @@ class MainActivity : Activity(), SensorEventListener {
         tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
         declination = Kaaba.declination(prefs.lat, prefs.lng)
-        alignOn = alignHere(this)
         val cmp = Compass(this, { r ->
             SensorManager.getOrientation(r, ori)
             // the compass points to magnetic north; the Qibla's bearing is from true north
-            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + (if (alignOn) prefs.qiblaOffset else 0f) + 360) % 360).toFloat())
+            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 0f + 360) % 360).toFloat())
         }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy(); calSheet.update(lvl, er) },
             prefs.lat, prefs.lng, { bad -> interference = bad; showAccuracy() })
         compass = cmp
@@ -1031,7 +1022,6 @@ class MainActivity : Activity(), SensorEventListener {
     private var accuracyText: android.widget.TextView? = null
     private var accuracyHint: android.widget.TextView? = null
     private var interference = false
-    private var alignOn = false
     private var accuracyDot: View? = null
 
     // ---------------------------------------------------------------- First run
