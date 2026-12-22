@@ -66,6 +66,17 @@ run() { # condition size(unused) density fontscale theme
       adb exec-out screencap -p > "$OUT/$COND/theme$t-$kind.png"
     done
   done
+  # The calendar and the month widget in the light and gold themes
+  for t in 4 5 8; do
+    adb shell am force-stop $PKG
+    adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme $t --ei qa_setup 0 --es tab calendar >/dev/null
+    sleep 4
+    adb exec-out screencap -p > "$OUT/$COND/theme$t-calendar.png"
+    adb shell am force-stop $PKG
+    adb shell am start -W -n $PKG/.WidgetConfigActivity --ei appWidgetId $((70 + t)) --ei qa_kind 5 --ei qa_wtheme $t >/dev/null
+    sleep 3
+    adb exec-out screencap -p > "$OUT/$COND/theme$t-month.png"
+  done
   # Occasion page and the year ahead
   for sub in occasion:isra year; do
     adb shell am force-stop $PKG

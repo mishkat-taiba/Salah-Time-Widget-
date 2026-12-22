@@ -34,21 +34,22 @@ object Motifs {
 
     /**
      * u: px per dp. fa: 0..1, the widget's opacity, so a see-through widget shows less. small: a 1x1.
+     * app: behind the app's pages, where every corner has text: the paper without its star. inset: the status bar over the top.
      * clockTop: the widget opens with the clock and the weather, so the picture is placed clear of them.
      */
-    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean, clockTop: Boolean = false) {
+    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean, clockTop: Boolean = false, app: Boolean = false, inset: Float = 0f) {
         if (fa <= 0f) return
         when (theme) {
             NAVY -> stars(c, w, h, u, fa, small)
             CLASSIC -> lattice(c, w, h, u, ground, fa, small)
             GREEN -> palms(c, w, h, u, ground, fa, small)
             DESERT -> mountains(c, w, h, u, ground, fa, small)
-            PAPER -> paper(c, w, h, u, fa, small, clockTop)
+            PAPER -> paper(c, w, h, u, fa, small || app, clockTop, margin = if (small) 8f else 10f)
             MAKKAH -> rings(c, w, h, u, fa, small, clockTop)
             MARBLE -> marble(c, w, h, fa)
         }
         // the North Star, in the same place on both night skies
-        if (theme == NAVY || theme == DESERT) northStar(c, w * 0.62f, if (small) h * 0.16f else min(h * 0.16f, 30 * u), u, fa)
+        if (theme == NAVY || theme == DESERT) northStar(c, w * 0.62f, inset + if (small) h * 0.16f else min(h * 0.16f, 30 * u), u, fa)
     }
 
     /** A brighter star with a soft glow and four fine rays: Polaris. */
@@ -202,16 +203,16 @@ object Motifs {
 
     val PAPER_RED: Int = 0xFFB84A3E.toInt()
 
-    private fun paper(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean, clockTop: Boolean) {
+    private fun paper(c: Canvas, w: Float, h: Float, u: Float, fa: Float, plain: Boolean, clockTop: Boolean, margin: Float) {
         // squared paper
         val grid = stroke(0.5f * u).apply { color = argb(0x2F5D50, 0.11f * fa); strokeCap = Paint.Cap.BUTT }
         val cell = 5 * u
         var x = 0f; while (x <= w) { c.drawLine(x, 0f, x, h, grid); x += cell }
         var y = 0f; while (y <= h) { c.drawLine(0f, y, w, y, grid); y += cell }
         // the red margin
-        val m = (if (small) 8 else 10) * u
+        val m = margin * u
         c.drawLine(m, 0f, m, h, stroke(0.8f * u).apply { color = argb(PAPER_RED, 0.55f * fa); strokeCap = Paint.Cap.BUTT })
-        if (small) return
+        if (plain) return
         // a ten-pointed star mid-construction, in grey pencil: the circle, the guides, the star, the compass marks
         val grey = 0x6F7277
         // with a clock and weather: in the space between them, not behind the weather's text. Light enough to read over.

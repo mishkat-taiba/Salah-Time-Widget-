@@ -100,7 +100,7 @@ open class SettingsActivity : Activity() {
         val keep = if (scrollPage == stack.last()) scrollView?.scrollY ?: 0 else 0
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
-        val root = FrameLayout(this).apply { background = ui.sky() }
+        val root = FrameLayout(this).apply { background = ui.sky(); fitsSystemWindows = true }
         setContentView(root)
         val col = ui.scrollPage(root)
         scrollView = col.parent as? android.widget.ScrollView

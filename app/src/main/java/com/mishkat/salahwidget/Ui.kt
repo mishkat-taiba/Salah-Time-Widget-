@@ -77,7 +77,7 @@ fun palette(i: Int): Palette = when (i) {
 }
 
 /** The app's ground: the theme colour, with a faint starry sky gathered in the top corner on dark themes. Fixed to the screen, so it does not scroll. */
-class StarSky(private val bg: Int, private val dark: Boolean, private val density: Float) : android.graphics.drawable.Drawable() {
+class StarSky(private val bg: Int, private val dark: Boolean, private val density: Float, private val inset: Float) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val stars: List<FloatArray> = run {
         val rnd = java.util.Random(1448)
@@ -95,7 +95,7 @@ class StarSky(private val bg: Int, private val dark: Boolean, private val densit
         c.drawColor(bg)
         if (!dark) return
         val right = bounds.right.toFloat(); val top = bounds.top.toFloat()
-        Motifs.northStar(c, bounds.left + bounds.width() * 0.62f, top + 64f * density, density, 1f)
+        Motifs.northStar(c, bounds.left + bounds.width() * 0.62f, top + inset + 64f * density, density, 1f)
         for (s in stars) {
             paint.color = Color.WHITE; paint.alpha = (255 * s[3]).toInt().coerceIn(10, 160)
             c.drawCircle(right - s[0] * density, top + s[1] * density, s[2] * density, paint)
@@ -110,7 +110,7 @@ class StarSky(private val bg: Int, private val dark: Boolean, private val densit
  * The app's ground for every theme but Night navy (which keeps StarSky): the theme colour with the same
  * picture as its widgets, drawn once at the screen's size and kept.
  */
-class ThemeSky(private val bg: Int, private val theme: Int, private val density: Float) : android.graphics.drawable.Drawable() {
+class ThemeSky(private val bg: Int, private val theme: Int, private val density: Float, private val inset: Float) : android.graphics.drawable.Drawable() {
     private var cache: android.graphics.Bitmap? = null
     override fun draw(c: Canvas) {
         val w = bounds.width(); val h = bounds.height()
@@ -119,7 +119,7 @@ class ThemeSky(private val bg: Int, private val theme: Int, private val density:
             val bc = Canvas(b)
             bc.drawColor(bg)
             // a little quieter than on the widgets, as the app has more to read over it
-            Motifs.draw(bc, w.toFloat(), h.toFloat(), density, theme, bg, 0.8f, false)
+            Motifs.draw(bc, w.toFloat(), h.toFloat(), density, theme, bg, 0.8f, false, app = true, inset = inset)
             cache = b
         }
         c.drawBitmap(bmp, bounds.left.toFloat(), bounds.top.toFloat(), null)
@@ -161,17 +161,24 @@ class Ui(val a: Activity) {
             return
         }
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        w.statusBarColor = p.bg
-        w.navigationBarColor = p.bg
-        if (p.light) a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        // the ground runs behind the status and navigation bars; the page's root keeps its content between them (fitsSystemWindows)
+        w.statusBarColor = Color.TRANSPARENT
+        w.navigationBarColor = Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) { w.isStatusBarContrastEnforced = false; w.isNavigationBarContrastEnforced = false }
+        @Suppress("DEPRECATION")
+        w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            (if (p.light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
     }
+
+    /** Height of the status bar: the ground runs behind it, and the pages start below it. */
+    private val statusBar: Float get() = a.resources.getIdentifier("status_bar_height", "dimen", "android").let { if (it > 0) a.resources.getDimension(it) else 24 * d }
 
     /** The screen's ground, with stars on dark themes. */
     fun sky(): android.graphics.drawable.Drawable = when {
         // a smoke veil over the wallpaper, lighter where the wallpaper is already frosted
         glass -> android.graphics.drawable.ColorDrawable(if (frosted) 0x4D000000 else 0x99000000.toInt())
-        prefs.theme == Motifs.NAVY -> StarSky(p.bg, !p.light, d)
-        else -> ThemeSky(p.bg, prefs.theme, d)
+        prefs.theme == Motifs.NAVY -> StarSky(p.bg, !p.light, d, statusBar)
+        else -> ThemeSky(p.bg, prefs.theme, d, statusBar)
     }
 
     /** Cards are half see-through, so each theme's picture shows through them faintly. */

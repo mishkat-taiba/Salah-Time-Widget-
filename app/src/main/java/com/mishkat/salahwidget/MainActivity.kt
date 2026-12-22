@@ -134,7 +134,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui = Ui(this); prefs = ui.prefs
         ui.applyWindow()
         stopCompass()
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = ui.sky() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = ui.sky(); fitsSystemWindows = true }
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
@@ -601,9 +601,10 @@ class MainActivity : Activity(), SensorEventListener {
             val base = YearMonth.now(Zones.current).plusMonths(calOffset.toLong())
             repeat(count) { i -> val m = base.plusMonths(i.toLong()); months += (1..m.lengthOfMonth()).map { m.atDay(it).toEpochDay() } }
         }
+        val weeks = months.maxOf { (LocalDate.ofEpochDay(it.first()).dayOfWeek.value % 7 + it.size + 6) / 7 }
         var row: LinearLayout? = null
         months.forEachIndexed { i, days ->
-            val block = monthBlock(days, todayEd, i == 0)
+            val block = monthBlock(days, todayEd, i == 0, weeks)
             if (wide) {
                 if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP; isBaselineAligned = false }; col.addView(row, ui.lp().apply { topMargin = ui.px(if (i == 0) 0 else Tok.GAP) }) }
                 // Both cards of a pair take the taller one's height
@@ -691,7 +692,7 @@ class MainActivity : Activity(), SensorEventListener {
         ui.caption(col, "Brief notes for reference. For rulings, ask a scholar you trust.")
     }
 
-    private fun monthBlock(days: List<Long>, todayEd: Long, first: Boolean): LinearLayout {
+    private fun monthBlock(days: List<Long>, todayEd: Long, first: Boolean, weeks: Int): LinearLayout {
         val hijriFirst = prefs.calendarHijriFirst
         val block = ui.vertical().apply { background = ui.round(ui.cardFill, Tok.RADIUS); setPadding(ui.px(Tok.PAD), ui.px(10), ui.px(Tok.PAD), ui.px(Tok.PAD)) }
         val h0 = PrayerCalc.hijri(days.first(), prefs)
@@ -719,12 +720,12 @@ class MainActivity : Activity(), SensorEventListener {
 
         val lead = LocalDate.ofEpochDay(days.first()).dayOfWeek.value % 7
         val cells: List<Long?> = List<Long?>(lead) { null } + days
-        // Always six week rows, so every month grid is the same height and side-by-side months line up
-        for (r in 0 until 6) {
+        // As many week rows as the month needs (two months side by side take the longer one's)
+        for (r in 0 until weeks) {
             val line = ui.horizontal()
             for (c in 0 until 7) {
                 val ed = cells.getOrNull(r * 7 + c)
-                line.addView(if (ed == null) View(this) else dayCell(ed, todayEd, hijriFirst), ui.lp(0, ui.px(52), 1f))
+                line.addView(if (ed == null) View(this) else dayCell(ed, todayEd, hijriFirst), ui.lp(0, ui.px(48), 1f))
             }
             block.addView(line, ui.lp())
         }
@@ -744,15 +745,15 @@ class MainActivity : Activity(), SensorEventListener {
         val h = PrayerCalc.hijri(ed, prefs)
         val g = LocalDate.ofEpochDay(ed).dayOfMonth
         val event = IslamicDates.label(h.second, h.first) != null
-        val cell = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.px(6), 0, ui.px(4)) }
+        val cell = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.px(5), 0, 0) }
         if (ed == todayEd) cell.background = android.graphics.drawable.GradientDrawable().apply {
             setColor(ui.p.plate); cornerRadius = ui.px(Tok.PLATE).toFloat(); setStroke(ui.px(1.5f), ui.p.accent)
         }
         cell.addView(ui.text((if (hijriFirst) h.first else g).toString(), Tok.BODY, if (event) ui.p.accent else ui.p.text, medium = event).apply { gravity = Gravity.CENTER }, ui.lp())
-        // The White Days: a small dot in the accent colour between the two numbers, as on the month widget
-        val dot = View(this).apply { background = ui.oval(ui.p.accent); alpha = if (IslamicDates.whiteDay(h.second, h.first)) 1f else 0f }
-        cell.addView(dot, LinearLayout.LayoutParams(ui.px(4), ui.px(4)).apply { topMargin = ui.px(2); bottomMargin = ui.px(2); gravity = Gravity.CENTER_HORIZONTAL })
-        cell.addView(ui.text((if (hijriFirst) g else h.first).toString(), Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp())
+        cell.addView(ui.text((if (hijriFirst) g else h.first).toString(), Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp().apply { topMargin = ui.px(1) })
+        // The White Days (Ayyam al-Bid): a thin line under the pair, in the theme's widget accent (red on Grid Notes), as on the month widget
+        if (IslamicDates.whiteDay(h.second, h.first)) cell.addView(View(this).apply { background = ui.round(widgetAccent(prefs.theme), 1f) },
+            LinearLayout.LayoutParams(ui.px(16), ui.px(1.5f).coerceAtLeast(2)).apply { topMargin = ui.px(2); gravity = Gravity.CENTER_HORIZONTAL })
         // a marked day opens its page
         if (Occasions.keyFor(h.second, h.first) != null) cell.setOnClickListener { openOccasion(h.second, h.first) }
         return cell

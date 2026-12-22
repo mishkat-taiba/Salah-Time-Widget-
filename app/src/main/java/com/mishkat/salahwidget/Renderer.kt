@@ -392,13 +392,13 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
 
     /**
      * A Hijri month as a grid: week-day letters, then each day with its Hijri number large and the
-     * Gregorian date small under it. Today has a ring, marked days are gold, the White Days dotted.
+     * Gregorian date small under it. Today has a ring, marked days are gold, the White Days underlined.
      */
     /** One day in the month grid: its big number, the other calendar's small number, and its marks. */
     data class DayCell(val big: Int, val small: Int, val occasion: Boolean, val whiteDay: Boolean, val today: Boolean)
 
     /**
-     * The month grid, Sunday first. Occasions in the accent colour; the White Days carry a small dot
+     * The month grid, Sunday first. Occasions in the accent colour; the White Days carry a thin line
      * under the number; today has a ring. Drawn at the size it is shown, so it is never squeezed.
      */
     fun month(widthPx: Int, heightPx: Int, cells: List<DayCell>, firstWeekday: Int): Bitmap {
@@ -413,7 +413,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val wk = text(10f, dim, false).apply { textAlign = Paint.Align.CENTER }
         listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { i, l -> c.drawText(l, cw * i + cw / 2, head - dp(6f), wk) }
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f); color = look.fill }
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.fill }
+        val under = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.fill; strokeWidth = dp(1.3f); strokeCap = Paint.Cap.ROUND }
         cells.forEachIndexed { i, d ->
             val slot = firstWeekday + i
             val cx = cw * (slot % 7) + cw / 2
@@ -423,8 +423,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             c.drawText(d.big.toString(), cx, bigY, big)
             val smallY = bigY + small.textSize * 1.25f
             c.drawText(d.small.toString(), cx, smallY, small)
-            // the White Days: a small dot just right of the big number, clear of the small one below
-            if (d.whiteDay) c.drawCircle(cx + big.measureText(d.big.toString()) / 2 + dp(3f), bigY - big.textSize * 0.62f, dp(1.6f), dot)
+            // the White Days: a thin line under the pair of numbers
+            if (d.whiteDay) { val uy = smallY + dp(3.5f); c.drawLine(cx - dp(6f), uy, cx + dp(6f), uy, under) }
             if (d.today) {
                 val rw = minOf(cw, rh) * 0.46f
                 c.drawRoundRect(RectF(cx - rw, top + rh * 0.08f, cx + rw, top + rh * 0.95f), dp(8f), dp(8f), ring)
