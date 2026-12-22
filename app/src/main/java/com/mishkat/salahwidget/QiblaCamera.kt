@@ -61,9 +61,10 @@ object Kaaba {
 }
 
 /**
- * The phone's orientation for the Qibla. The heading comes from the raw accelerometer and magnetometer:
- * on some phones (Honor and Huawei among them) Android's combined rotation sensor gives a poorer heading.
- * The combined sensor is still read for its own estimate of the error in degrees, when the phone gives one.
+ * The phone's orientation for the Qibla. Movement comes from the gyroscope (Android's game rotation sensor, which
+ * uses no magnetometer), so it is smooth and keeps with the camera picture. It does not know where north is: the
+ * magnetometer supplies that, averaged over about two seconds, so its noise and a shaking hand do not reach the screen.
+ * A phone with no gyroscope falls back to the accelerometer and magnetometer.
  * onTurn gets the rotation matrix (device to world: x east, y north, z up).
  */
 class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, private val onAccuracy: (Int, Float?) -> Unit,
@@ -72,33 +73,52 @@ class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, privat
     private val expected = GeomagneticField(lat.toFloat(), lng.toFloat(), 0f, System.currentTimeMillis())
     private val expStrength = expected.fieldStrength / 1000f
     private val expDip = expected.inclination
-    private var disturbed = false
-    private var fieldCount = 0
     private val sm = context.getSystemService(SensorManager::class.java)
     private val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
     private val rotv = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    private val game = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
     val available get() = (accel != null && mag != null) || rotv != null
     private val raw get() = accel != null && mag != null
+    /** True once the gyroscope is giving the movement: no more smoothing is needed. */
+    var steady = false; private set
     private val g = FloatArray(3); private val m = FloatArray(3)
     private var hasG = false; private var hasM = false
     private val r = FloatArray(9)
+    private val gr = FloatArray(9)
+    private val out = FloatArray(9)
+    // the turn that brings the gyroscope's own frame round to magnetic north, averaged on the circle
+    private var offSin = 0.0; private var offCos = 0.0
+    private var offN = 0; private var offAt = 0L
     private var level = -2
     private var err: Float? = null
 
     fun start() {
+        offN = 0; offAt = 0L; fieldAt = 0L; fieldSince = 0L
         if (raw) {
             sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
             sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_GAME)
+            game?.let { sm.registerListener(this, it, 10_000) }
         }
         rotv?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
     }
-    fun stop() = sm.unregisterListener(this)
+    fun stop() { sm.unregisterListener(this); steady = false }
 
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> { smooth(g, e.values, hasG, 0.15f); hasG = true }
-            Sensor.TYPE_MAGNETIC_FIELD -> { smooth(m, e.values, hasM, 0.15f); hasM = true }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                smooth(m, e.values, hasM, 0.15f); hasM = true
+                if (steady) { north(e.values, e.timestamp); return }
+            }
+            Sensor.TYPE_GAME_ROTATION_VECTOR -> {
+                SensorManager.getRotationMatrixFromVector(gr, e.values); steady = true
+                if (offN < 5) return // a few readings of north first
+                val k = kotlin.math.hypot(offSin, offCos); if (k < 1e-6) return
+                val s = (offSin / k).toFloat(); val c = (offCos / k).toFloat()
+                for (i in 0..2) { out[i] = c * gr[i] - s * gr[3 + i]; out[3 + i] = s * gr[i] + c * gr[3 + i]; out[6 + i] = gr[6 + i] }
+                onTurn(out); return
+            }
             Sensor.TYPE_ROTATION_VECTOR -> {
                 if (e.values.size > 4 && e.values[4] >= 0f) {
                     val de = Math.toDegrees(e.values[4].toDouble()).toFloat()
@@ -108,23 +128,52 @@ class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, privat
                 return
             }
         }
-        if (hasG && hasM && SensorManager.getRotationMatrix(r, null, g, m)) { onTurn(r); checkField() }
+        if (!steady && hasG && hasM && SensorManager.getRotationMatrix(r, null, g, m)) {
+            onTurn(r)
+            val v = FloatArray(3) { r[3 * it] * m[0] + r[3 * it + 1] * m[1] + r[3 * it + 2] * m[2] }
+            checkField(v, e.timestamp)
+        }
     }
+
+    /** One magnetometer reading, turned into the gyroscope's frame: where north lies in it. Quick at first, then slow. */
+    private fun north(v: FloatArray, at: Long) {
+        val w = FloatArray(3) { gr[3 * it] * v[0] + gr[3 * it + 1] * v[1] + gr[3 * it + 2] * v[2] }
+        val h = kotlin.math.hypot(w[0].toDouble(), w[1].toDouble())
+        if (h < 1.0) return
+        // the turn that carries the horizontal field (w0, w1) onto north (0, 1)
+        val s = w[0] / h; val c = w[1] / h
+        val dt = if (offAt == 0L) 0.02 else ((at - offAt) / 1e9).coerceIn(0.0, 0.2)
+        offAt = at; offN++
+        val k = maxOf(dt / 2.0, 1.0 / offN)
+        offSin += (s - offSin) * k; offCos += (c - offCos) * k
+        checkField(w, at)
+    }
+
+    private var disturbed = false
+    private var fieldSince = 0L
+    private var fieldAt = 0L
+    private val f = FloatArray(3)
 
     /**
      * Interference: metal and electronics bend the field, and the compass can still rate itself High.
-     * When the measured strength is more than 15% off, or the dip more than 10° off, the reading is not to be trusted.
-     * A few readings in a row are needed to change the verdict, so it does not flicker.
+     * The warning comes on only when the field is well off (strength by 30%, or dip by 18 degrees) for two seconds, and goes
+     * only when it is clearly good again (15%, 9 degrees) for two seconds. In between it stays as it is, so passing a lamp or a
+     * table does not switch it on and off.
      */
-    private fun checkField() {
-        val mm = kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
-        val gg = kotlin.math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])
-        if (mm < 1f || gg < 1f) return
-        // the accelerometer points up at rest, so the field's downward part is against it
-        val down = -(m[0] * g[0] + m[1] * g[1] + m[2] * g[2]) / (mm * gg)
-        val dip = Math.toDegrees(asin(down.toDouble().coerceIn(-1.0, 1.0))).toFloat()
-        val bad = abs(mm / expStrength - 1f) > 0.15f || abs(dip - expDip) > 10f
-        if (bad != disturbed) { fieldCount++; if (fieldCount >= 15) { disturbed = bad; fieldCount = 0; onField(bad) } } else fieldCount = 0
+    private fun checkField(w: FloatArray, at: Long) {
+        val dt = if (fieldAt == 0L) 1.0 else ((at - fieldAt) / 1e9).coerceIn(0.0, 0.5)
+        fieldAt = at
+        val k = minOf(1.0, dt / 0.5).toFloat()
+        for (i in 0..2) f[i] += (w[i] - f[i]) * k
+        val flat = kotlin.math.hypot(f[0], f[1])
+        val strength = kotlin.math.hypot(flat, f[2])
+        if (strength < 1f) return
+        val offS = abs(strength / expStrength - 1f)
+        val offD = abs(Math.toDegrees(atan2(-f[2].toDouble(), flat.toDouble())).toFloat() - expDip)
+        val change = if (disturbed) offS < 0.15f && offD < 9f else offS > 0.30f || offD > 18f
+        if (!change) { fieldSince = 0L; return }
+        if (fieldSince == 0L) fieldSince = at
+        if (at - fieldSince > 2_000_000_000L) { disturbed = !disturbed; fieldSince = 0L; onField(disturbed) }
     }
 
     private fun smooth(out: FloatArray, v: FloatArray, started: Boolean, k: Float) {
@@ -169,7 +218,7 @@ class QiblaCameraActivity : Activity() {
         if (prefs.qiblaCalibrated) { prefs.qiblaCalibrated = false; prefs.qiblaOffset = 0f }
         declination = Kaaba.declination(prefs.lat, prefs.lng)
         calibrate = CalibrateSheet(this, ui)
-        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate(); calibrate.update(lvl, er) },
+        compass = Compass(this, { turn(it); calibrate.turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate(); calibrate.update(lvl, er) },
             prefs.lat, prefs.lng, { bad -> overlay.interference = bad; overlay.invalidate() })
     }
     private lateinit var compass: Compass
@@ -287,9 +336,10 @@ class QiblaCameraActivity : Activity() {
         // where the back camera points: the phone's -Z axis in world terms (x east, y north, z up)
         val east = -rot[2]; val north = -rot[5]; val up = -rot[8]
         val az = atan2(east.toDouble(), north.toDouble())
-        // smooth the heading a little, on the circle
+        // without a gyroscope the heading is smoothed a little, on the circle; with one it already keeps with the picture
+        val k = if (compass.steady) 1.0 else 0.2
         if (!started) { sinA = sin(az); cosA = cos(az); started = true }
-        else { sinA += (sin(az) - sinA) * 0.2; cosA += (cos(az) - cosA) * 0.2 }
+        else { sinA += (sin(az) - sinA) * k; cosA += (cos(az) - cosA) * k }
         val heading = ((Math.toDegrees(atan2(sinA, cosA)) + declination + 360) % 360).toFloat()
         val elevation = Math.toDegrees(asin(up.toDouble().coerceIn(-1.0, 1.0))).toFloat()
         // how far the phone is turned about the camera's axis: the horizon is drawn level with the world
@@ -316,10 +366,8 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     private var heading = 0f; private var elevation = 0f; private var roll = 0f
     private var have = false
     private var facing = false
-    /** The turn shown, in steps of 5°, changed only when a new value has held for a moment: no jitter. */
+    /** The turn shown, in steps of 5°. It changes only once the turn is 4° from what is shown, so it neither flickers nor lags. */
     private var shownTurn = 0
-    private var pendingTurn = 0
-    private var pendingSince = 0L
 
     private val d = resources.displayMetrics.density
     private val fs = resources.configuration.fontScale
@@ -336,12 +384,7 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         // the buzz: once on coming within 3°, again only after leaving 5°
         if (!facing && abs(delta) <= 3f && abs(elevation) < 55f) { facing = true; vibrate() }
         else if (facing && abs(delta) > 5f) facing = false
-        val step = (delta / 5f).roundToInt() * 5
-        val now = System.currentTimeMillis()
-        if (step != shownTurn) {
-            if (step != pendingTurn) { pendingTurn = step; pendingSince = now }
-            else if (now - pendingSince > 400) shownTurn = step
-        } else pendingTurn = step
+        if (abs(wrap(delta - shownTurn)) > 4f) shownTurn = (delta / 5f).roundToInt() * 5
         invalidate()
     }
 
@@ -488,14 +531,14 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
             shownTurn == 0 -> "Nearly there"
             else -> (if (shownTurn > 0) "Turn right about " else "Turn left about ") + "${abs(shownTurn)}\u00B0"
         }
-        val sub = if (interference) "Qibla direction may not be accurate. There may be magnetic interference nearby: move away from metal and electronics."
+        val sub = if (interference) "May be off: metal nearby" // one line, so the panel keeps its height
             else "Compass accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
         val dotCol = if (interference) 0xFFE08A6B.toInt() else col
 
         val margin = dp(14f); val gap = dp(10f)
         val cr = dp(42f)
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(16f) * fs; typeface = medium; color = if (facing) green else p.text }
-        val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(12.5f) * fs; color = if (interference) 0xFFE08A6B.toInt() else p.muted }
+        val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(12.5f) * fs; color = if (interference) (if (p.light) 0xFFB0452F.toInt() else 0xFFE08A6B.toInt()) else p.muted }
         val left = margin + 2 * cr + gap
         val room = w - margin - left - dp(40f)
         val lines = wrapText(sub, sp, room)
@@ -586,15 +629,25 @@ class FigureEight(context: Context, private val col: Int) : View(context) {
 }
 
 /**
- * Calibrate the compass: the figure of eight, with the accuracy shown live. It closes by itself once the
- * accuracy is High. It changes no setting; it lets the phone's magnetometer settle.
+ * Calibrate the compass: the figure of eight, with the progress shown live. It follows how far the phone has
+ * been turned, and closes by itself once that is enough and the accuracy is High. It always comes to an end: the
+ * phone often rates itself High before starting and says nothing more, and some never reach High.
+ * It changes no setting; it lets the phone's magnetometer settle.
  */
 class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
     private var dialog: android.app.Dialog? = null
     private var status: android.widget.TextView? = null
     private var dot: View? = null
+    private var level = -2
+    private var err: Float? = null
+    private var turned = 0f
+    private var finished = false
+    private val last = FloatArray(9)
+    private var lastAt = 0L
 
     fun show() {
+        if (dialog != null) return
+        turned = 0f; finished = false; lastAt = 0L
         val col = ui.vertical().apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(ui.p.card or 0xFF000000.toInt())
@@ -608,9 +661,9 @@ class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
             Tok.BODY, ui.p.text, lines = 6).apply { setLineSpacing(0f, 1.2f) }, ui.lp().apply { topMargin = ui.px(8); bottomMargin = ui.px(14) })
         val row = ui.horizontal().apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         dot = View(activity).also { row.addView(it, android.widget.LinearLayout.LayoutParams(ui.px(10), ui.px(10)).apply { marginEnd = ui.px(10) }) }
-        status = ui.text("Checking\u2026", Tok.BODY, ui.p.text, medium = true, lines = 2).also { row.addView(it, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+        status = ui.text("Start moving the phone", Tok.BODY, ui.p.text, medium = true, lines = 2).also { row.addView(it, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
         col.addView(row, ui.lp())
-        col.addView(ui.text("Closes by itself when accuracy is High.", Tok.LABEL, ui.p.muted, lines = 2), ui.lp().apply { topMargin = ui.px(8) })
+        col.addView(ui.text("Closes by itself when it is finished.", Tok.LABEL, ui.p.muted, lines = 2), ui.lp().apply { topMargin = ui.px(8) })
         col.addView(ui.text("Done", Tok.BODY, ui.p.text, medium = true).apply {
             gravity = android.view.Gravity.CENTER; isClickable = true; setOnClickListener { dialog?.dismiss() }
         }, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(48)).apply { topMargin = ui.px(8) })
@@ -622,24 +675,61 @@ class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 setGravity(android.view.Gravity.BOTTOM)
             }
-            setOnDismissListener { dialog = null }
+            setOnDismissListener { dialog = null; status = null; dot = null }
             show()
         }
+        refresh()
     }
 
-    /** The compass's accuracy as it changes; at High the sheet closes. */
-    fun update(level: Int, err: Float?) {
+    /** The compass's accuracy as it changes. Kept even while the sheet is closed, as the phone only reports changes. */
+    fun update(level: Int, err: Float?) { this.level = level; this.err = err; refresh() }
+
+    /** Each new orientation: adds up how far the phone has been turned, ten times a second. */
+    fun turn(r: FloatArray) {
+        if (dialog == null || finished) return
+        val now = System.currentTimeMillis()
+        if (lastAt == 0L) { System.arraycopy(r, 0, last, 0, 9); lastAt = now; return }
+        if (now - lastAt < 100) return
+        var tr = 0f
+        for (i in 0..8) tr += r[i] * last[i]
+        val deg = Math.toDegrees(kotlin.math.acos(((tr - 1) / 2).toDouble().coerceIn(-1.0, 1.0))).toFloat()
+        System.arraycopy(r, 0, last, 0, 9); lastAt = now
+        if (deg < 3f) return // a hand held still
+        turned += deg
+        refresh()
+    }
+
+    private fun refresh() {
         val s = status ?: return
+        if (finished) return
         val (word, colour) = when (level) {
             SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to 0xFF7BC79A.toInt()
             SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to ui.p.accent
             SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Low" to 0xFFE08A6B.toInt()
             SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
-            else -> return
+            else -> "" to ui.p.muted
         }
-        val high = level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH
-        s.text = "Accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "") + if (high) "  \u2713" else "  \u2026keep going"
+        val acc = if (word.isEmpty()) "" else " Accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
         dot?.background = ui.oval(colour)
-        if (high) s.postDelayed({ dialog?.dismiss() }, 900)
+        val poor = level == SensorManager.SENSOR_STATUS_ACCURACY_LOW || level == SensorManager.SENSOR_STATUS_UNRELIABLE
+        when {
+            turned == 0f -> s.text = "Start moving the phone"
+            turned < NEEDED -> s.text = "Calibrating\u2026 ${(turned / NEEDED * 100).toInt()}%"
+            // enough movement and High; or twice as much, and as good as this phone gets here
+            level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || (turned >= 2 * NEEDED && !poor) -> {
+                finished = true
+                s.text = "Calibrated \u2713$acc"
+                @Suppress("DEPRECATION")
+                runCatching { activity.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE)) }
+                s.postDelayed({ runCatching { dialog?.dismiss() } }, 1500)
+            }
+            turned >= 2 * NEEDED -> s.text = "Still low here. Move away from metal and try again."
+            else -> s.text = "Keep going.$acc"
+        }
+    }
+
+    private companion object {
+        /** About three figures of eight, in degrees of turning. */
+        const val NEEDED = 900f
     }
 }

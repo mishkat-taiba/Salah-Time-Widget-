@@ -976,6 +976,7 @@ class MainActivity : Activity(), SensorEventListener {
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
         declination = Kaaba.declination(prefs.lat, prefs.lng)
         val cmp = Compass(this, { r ->
+            calSheet.turn(r)
             SensorManager.getOrientation(r, ori)
             // the compass points to magnetic north; the Qibla's bearing is from true north
             qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + 0f + 360) % 360).toFloat())
