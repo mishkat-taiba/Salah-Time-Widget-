@@ -474,6 +474,13 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
     var qiblaCalibrated: Boolean
         get() = p.getBoolean("qibla_calibrated", false)
         set(v) = p.edit().putBoolean("qibla_calibrated", v).apply()
+    /** Where the alignment was set: it applies only near there. */
+    var qiblaAlignLat: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("qibla_align_lat", 0L))
+        set(v) = p.edit().putLong("qibla_align_lat", java.lang.Double.doubleToRawLongBits(v)).apply()
+    var qiblaAlignLng: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("qibla_align_lng", 0L))
+        set(v) = p.edit().putLong("qibla_align_lng", java.lang.Double.doubleToRawLongBits(v)).apply()
     /** A short buzz when the camera view faces the Qibla. */
     var qiblaBuzz: Boolean
         get() = p.getBoolean("qibla_buzz", true)

@@ -950,7 +950,7 @@ class MainActivity : Activity(), SensorEventListener {
         col.addView(dialBox, ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(420)).apply { topMargin = ui.px(4) })
         // while a manual correction is on, say so under the dial, with a way to reset it
         if (prefs.qiblaCalibrated) {
-            val mark = ui.text("\u25CF  Aligned to a known Qibla \u00B7 ${abs(prefs.qiblaOffset).roundToInt()}\u00B0 \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
+            val mark = ui.text("\u25CF  Aligned to a known Qibla \u00B7 " + (if (alignHere(this)) "${abs(prefs.qiblaOffset).roundToInt()}\u00B0" else "paused here") + " \u00B7 Reset", Tok.LABEL, ui.p.accent, medium = true).apply {
                 gravity = Gravity.CENTER; setPadding(ui.px(14), ui.px(8), ui.px(14), ui.px(8))
                 background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(20).toFloat(); setStroke(ui.px(1.5f), ui.p.accent) }
                 isClickable = true
@@ -970,8 +970,9 @@ class MainActivity : Activity(), SensorEventListener {
         val tt = ui.vertical()
         accuracyText = ui.text(if (sensor == null) "No compass on this phone" else "Checking the compass\u2026", Tok.BODY)
         tt.addView(accuracyText, ui.lp())
-        tt.addView(ui.text(if (sensor == null) "Use the bearing above with a separate compass." else "Hold the phone flat, away from metal. When the gold arc closes, you are facing the Qibla.",
-            Tok.LABEL, ui.p.muted, lines = 4).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }, ui.lp())
+        accuracyHint = ui.text(if (sensor == null) "Use the bearing above with a separate compass." else HINT_FLAT,
+            Tok.LABEL, ui.p.muted, lines = 5).apply { setPadding(0, ui.px(3), 0, 0); setLineSpacing(0f, 1.15f) }
+        tt.addView(accuracyHint, ui.lp())
         val calSheet = CalibrateSheet(this, ui)
         if (sensor != null) tt.addView(ui.text("Calibrate", Tok.LABEL, ui.p.text, medium = true).apply {
             gravity = Gravity.CENTER; setPadding(ui.px(16), ui.px(6), ui.px(16), ui.px(6)); minHeight = ui.px(36)
@@ -981,14 +982,18 @@ class MainActivity : Activity(), SensorEventListener {
         tip.addView(tt, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(tip, ui.lp().apply { topMargin = ui.px(Tok.GAP) })
         declination = Kaaba.declination(prefs.lat, prefs.lng)
+        alignOn = alignHere(this)
         val cmp = Compass(this, { r ->
             SensorManager.getOrientation(r, ori)
             // the compass points to magnetic north; the Qibla's bearing is from true north
-            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + (if (prefs.qiblaCalibrated) prefs.qiblaOffset else 0f) + 360) % 360).toFloat())
-        }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy(); calSheet.update(lvl, er) })
+            qibla?.setHeading(((Math.toDegrees(ori[0].toDouble()) + declination + (if (alignOn) prefs.qiblaOffset else 0f) + 360) % 360).toFloat())
+        }, { lvl, er -> level = lvl; errDeg = er?.roundToInt()?.coerceAtLeast(1); showAccuracy(); calSheet.update(lvl, er) },
+            prefs.lat, prefs.lng, { bad -> interference = bad; showAccuracy() })
         compass = cmp
         if (cmp.available) cmp.start()
     }
+
+    private val HINT_FLAT = "Hold the phone flat, away from metal. When the gold arc closes, you are facing the Qibla."
 
     private fun stopCompass() {
         compass?.stop(); compass = null
@@ -1003,6 +1008,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     /** Compass accuracy as Android reports it (High, Medium, Low, Unreliable), with the error in degrees when known. */
     private fun showAccuracy() {
+        if (interference) {
+            accuracyText?.text = "Qibla direction may not be accurate"
+            accuracyHint?.text = "There may be magnetic interference nearby. For a more accurate result, move away from metal and electronics, then try again."
+            accuracyDot?.background = ui.oval(0xFFE08A6B.toInt())
+            return
+        }
         val (word, colour) = when (level) {
             SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to 0xFF7BC79A.toInt()
             SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to ui.p.accent
@@ -1011,12 +1022,16 @@ class MainActivity : Activity(), SensorEventListener {
             else -> return
         }
         accuracyText?.text = "Compass accuracy: $word" + (errDeg?.let { " · \u00B1$it\u00B0" } ?: "")
+        accuracyHint?.text = HINT_FLAT
         accuracyDot?.background = ui.oval(colour)
     }
     private var level = -2
     private var errDeg: Int? = null
     private var declination = 0f
     private var accuracyText: android.widget.TextView? = null
+    private var accuracyHint: android.widget.TextView? = null
+    private var interference = false
+    private var alignOn = false
     private var accuracyDot: View? = null
 
     // ---------------------------------------------------------------- First run

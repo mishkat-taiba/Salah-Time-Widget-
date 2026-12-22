@@ -44,6 +44,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
+/** Whether an alignment set to a known qibla applies here: only within about 1 km of where it was set. */
+fun alignHere(context: Context): Boolean {
+    val prefs = Prefs(context)
+    if (!prefs.qiblaCalibrated) return false
+    val at = Here.last(context)
+    val lat = at?.latitude ?: prefs.lat; val lng = at?.longitude ?: prefs.lng
+    val d = FloatArray(1)
+    Location.distanceBetween(lat, lng, prefs.qiblaAlignLat, prefs.qiblaAlignLng, d)
+    return d[0] <= 1000f
+}
+
 /** The Kaaba's position. */
 object Kaaba {
     const val LAT = 21.4225
@@ -66,7 +77,14 @@ object Kaaba {
  * The combined sensor is still read for its own estimate of the error in degrees, when the phone gives one.
  * onTurn gets the rotation matrix (device to world: x east, y north, z up).
  */
-class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, private val onAccuracy: (Int, Float?) -> Unit) : SensorEventListener {
+class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, private val onAccuracy: (Int, Float?) -> Unit,
+              lat: Double = 0.0, lng: Double = 0.0, private val onField: (Boolean) -> Unit = {}) : SensorEventListener {
+    /** The earth's field here: its strength (microtesla) and dip below the horizon (degrees). */
+    private val expected = GeomagneticField(lat.toFloat(), lng.toFloat(), 0f, System.currentTimeMillis())
+    private val expStrength = expected.fieldStrength / 1000f
+    private val expDip = expected.inclination
+    private var disturbed = false
+    private var fieldCount = 0
     private val sm = context.getSystemService(SensorManager::class.java)
     private val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
@@ -101,7 +119,23 @@ class Compass(context: Context, private val onTurn: (FloatArray) -> Unit, privat
                 return
             }
         }
-        if (hasG && hasM && SensorManager.getRotationMatrix(r, null, g, m)) onTurn(r)
+        if (hasG && hasM && SensorManager.getRotationMatrix(r, null, g, m)) { onTurn(r); checkField() }
+    }
+
+    /**
+     * Interference: metal and electronics bend the field, and the compass can still rate itself High.
+     * When the measured strength is more than 15% off, or the dip more than 10° off, the reading is not to be trusted.
+     * A few readings in a row are needed to change the verdict, so it does not flicker.
+     */
+    private fun checkField() {
+        val mm = kotlin.math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+        val gg = kotlin.math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])
+        if (mm < 1f || gg < 1f) return
+        // the accelerometer points up at rest, so the field's downward part is against it
+        val down = -(m[0] * g[0] + m[1] * g[1] + m[2] * g[2]) / (mm * gg)
+        val dip = Math.toDegrees(asin(down.toDouble().coerceIn(-1.0, 1.0))).toFloat()
+        val bad = abs(mm / expStrength - 1f) > 0.15f || abs(dip - expDip) > 10f
+        if (bad != disturbed) { fieldCount++; if (fieldCount >= 15) { disturbed = bad; fieldCount = 0; onField(bad) } } else fieldCount = 0
     }
 
     private fun smooth(out: FloatArray, v: FloatArray, started: Boolean, k: Float) {
@@ -145,11 +179,14 @@ class QiblaCameraActivity : Activity() {
         sheet = calibrateSheet(ui)
         root.addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
         setContentView(root)
-        offset = prefs.qiblaOffset
-        overlay.calibrated = offset.takeIf { prefs.qiblaCalibrated }
+        val here = alignHere(this)
+        offset = if (prefs.qiblaCalibrated && here) prefs.qiblaOffset else 0f
+        overlay.calibrated = prefs.qiblaOffset.takeIf { prefs.qiblaCalibrated }
+        overlay.paused = prefs.qiblaCalibrated && !here
         declination = Kaaba.declination(prefs.lat, prefs.lng)
         calibrate = CalibrateSheet(this, ui)
-        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate(); calibrate.update(lvl, er) })
+        compass = Compass(this, { turn(it) }, { lvl, er -> overlay.level = lvl; overlay.err = er; overlay.invalidate(); calibrate.update(lvl, er) },
+            prefs.lat, prefs.lng, { bad -> overlay.interference = bad; overlay.invalidate() })
     }
     private lateinit var compass: Compass
     private lateinit var sheet: View
@@ -202,7 +239,12 @@ class QiblaCameraActivity : Activity() {
                 if (rawHeading.isNaN()) return@setOnClickListener
                 // the correction that turns this heading into the Qibla's bearing
                 val o = (((qiblaBearing - rawHeading) + 540f) % 360f) - 180f
-                Prefs(this@QiblaCameraActivity).apply { qiblaOffset = o; qiblaCalibrated = true }
+                val at = Here.last(this@QiblaCameraActivity)
+                Prefs(this@QiblaCameraActivity).apply {
+                    qiblaOffset = o; qiblaCalibrated = true
+                    qiblaAlignLat = at?.latitude ?: lat; qiblaAlignLng = at?.longitude ?: lng
+                }
+                this@QiblaCameraActivity.overlay.paused = false
                 offset = o; this@QiblaCameraActivity.overlay.calibrated = o; this@QiblaCameraActivity.overlay.invalidate()
                 col.visibility = View.GONE
                 android.widget.Toast.makeText(this@QiblaCameraActivity, "Aligned: corrected by ${abs(o).roundToInt()}\u00B0", android.widget.Toast.LENGTH_SHORT).show()
@@ -347,6 +389,10 @@ class QiblaCameraActivity : Activity() {
 class QiblaOverlay(context: Context, private val p: Palette, private val qibla: Float, private val km: Int, private val onBack: () -> Unit, private val onPill: () -> Unit, private val onCalibrate: () -> Unit) : View(context) {
     /** The manual correction in degrees, or null when the compass is used as it is. */
     var calibrated: Float? = null
+    /** An alignment set somewhere else: shown, not applied. */
+    var paused = false
+    /** The field here is not what the earth's should be: the reading may be off. */
+    var interference = false
     var fovX = 60f
     var fovY = 75f
     var level = -2
@@ -421,7 +467,7 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2f); paint.color = Color.WHITE; paint.strokeCap = Paint.Cap.ROUND
         c.drawLine(cx, hy - dp(26f), cx, hy - dp(10f), paint); c.drawLine(cx, hy + dp(10f), cx, hy + dp(26f), paint)
         if (onScreen) {
-            margin(c, kx, hy, (err ?: guessErr()) * pxX)
+            margin(c, kx, hy, (if (interference) maxOf(err ?: 0f, 25f) else (err ?: guessErr())) * pxX)
             kaaba(c, kx, hy)
             arrow(c, kx, hy - dp(42f), if (facing) green else red)
             label(c, kx, hy + dp(40f), if (facing) "Facing the Qibla" else turnText(delta), if (facing) green else p.text,
@@ -521,10 +567,15 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
             SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
             else -> "Checking" to p.muted
         }
-        val line = "Compass accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
-        val hint = if (level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || level == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)
+        var line = "Compass accuracy: $word" + (err?.let { " \u00B7 \u00B1${it.roundToInt().coerceAtLeast(1)}\u00B0" } ?: "")
+        var dotCol = col
+        var hint = if (level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || level == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)
             "Face the middle of the line. The arrow marks the exact bearing."
         else "Calibrate to improve it."
+        if (interference) {
+            line = "Qibla direction may not be accurate"; dotCol = 0xFFE08A6B.toInt()
+            hint = "There may be magnetic interference nearby. For a more accurate result, move away from metal and electronics, then try again."
+        }
         text.textSize = dp(15f) * fs; text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         val t2 = Paint(text).apply { textSize = dp(12.5f) * fs; typeface = android.graphics.Typeface.DEFAULT; color = p.muted; textAlign = Paint.Align.LEFT }
         val room = w - dp(28f) - dp(52f)
@@ -536,7 +587,7 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         val box = RectF(dp(14f), bottom - boxH, w - dp(14f), bottom)
         paint.style = Paint.Style.FILL; paint.color = panel; paint.shader = null
         c.drawRoundRect(box, dp(16f), dp(16f), paint)
-        paint.color = col
+        paint.color = dotCol
         c.drawCircle(box.left + dp(24f), box.top + dp(11f) + text.textSize * 0.55f, dp(4.5f), paint)
         text.color = p.text; text.textAlign = Paint.Align.LEFT
         c.drawText(line, box.left + dp(40f), box.top + dp(11f) + text.textSize * 0.9f, text)
@@ -555,7 +606,11 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     /** One small pill under the panel: Align to a known Qibla, or, while that correction is on, the reminder that resets it. */
     private fun pill(c: Canvas, w: Float, top: Float) {
         val cal = calibrated
-        val label = if (cal == null) "Align to a known Qibla" else "Aligned to a known Qibla \u00B7 ${abs(cal).roundToInt()}\u00B0 \u00B7 Reset"
+        val label = when {
+            cal == null -> "Align to a known Qibla"
+            paused -> "Aligned to a known Qibla \u00B7 paused here \u00B7 Reset"
+            else -> "Aligned to a known Qibla \u00B7 ${abs(cal).roundToInt()}\u00B0 \u00B7 Reset"
+        }
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = dp(13.5f) * fs; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             color = if (cal == null) p.text else p.accent; textAlign = Paint.Align.CENTER
