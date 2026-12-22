@@ -64,8 +64,8 @@ const val THEME_GLASS = 6
 const val THEME_CLEAR = 7
 /** The themes in the order they are offered: alphabetical. */
 val THEME_ORDER: List<Int> = THEME_NAMES.indices.sortedBy { THEME_NAMES[it] }
-/** The app can take any theme but Clear: with nothing behind it, the app would not be readable. */
-val APP_THEME_ORDER: List<Int> = THEME_ORDER.filter { it != THEME_CLEAR }
+/** The app can take any theme but Clear and Smoked Glass: those see through to the wallpaper, so they are for widgets only. */
+val APP_THEME_ORDER: List<Int> = THEME_ORDER.filter { it != THEME_CLEAR && it != THEME_GLASS }
 val MODEL_NAMES = listOf("Open-Meteo Auto", "ECMWF (European)", "GFS (US)", "ICON (German)")
 val MODEL_KEYS = listOf("best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless")
 
@@ -261,7 +261,15 @@ class Prefs(context: Context, private val widgetId: Int = 0) {
 
     var theme: Int
         // "theme2": Night navy became the default and the first theme, so earlier choices start fresh
-        get() = p.getInt("theme2", 0).let { if (it == THEME_CLEAR || it !in THEME_NAMES.indices) 0 else it }
+        get() = p.getInt("theme2", 0).let {
+            // Smoked Glass is for widgets only now. An app that had it goes to Starry Skies; widgets that followed
+            // the app keep Smoked Glass as their own theme.
+            if (it == THEME_GLASS) {
+                p.edit().putInt("theme2", 0).apply { if (!p.contains("wtheme") || p.getInt("wtheme", -1) == -1) putInt("wtheme", THEME_GLASS) }.apply()
+                return 0
+            }
+            if (it == THEME_CLEAR || it !in THEME_NAMES.indices) 0 else it
+        }
         set(v) = p.edit().putInt("theme2", v).apply()
 
     var forecastModel: Int

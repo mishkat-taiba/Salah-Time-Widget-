@@ -226,7 +226,7 @@ object OtherWidgets {
         // The grid is drawn for the one in use, so its rows fill the widget instead of crowding into the top half.
         val minH = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).takeIf { it > 0 } ?: b.hDp
         val sideways = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val hPx = ((if (sideways) minOf(b.hDp, minH) else b.hDp) - 32 - 26 - 2 - maxOf(32f, 16 * context.resources.configuration.fontScale) - 4) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
+        val hPx = (((if (sideways) minOf(b.hDp, minH) else b.hDp) - 32 - 26 - 2 - maxOf(32f, 16 * context.resources.configuration.fontScale) - 4) * b.density).toInt().coerceAtLeast((100 * b.density).toInt())
         v.setImageViewBitmap(R.id.m_grid, b.r.month(wPx, hPx, cells, first))
         v.setOnClickPendingIntent(R.id.root1, open(context, 6000 + id, "calendar"))
         v.setInt(R.id.logo, "setColorFilter", b.ink.fill)
