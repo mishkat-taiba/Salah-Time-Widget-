@@ -305,7 +305,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val panelColor = barLook.panel
             // The whole widget's background: the theme's sky with a few stars, at the chosen opacity
             if (prefs.bgOpacity > 0) {
-                v.setImageViewBitmap(R.id.bg_img, r.sky(wDp, hDp, prefs.bgOpacity))
+                v.setImageViewBitmap(R.id.bg_img, r.sky(wDp, hDp, prefs.bgOpacity, clockTop = showTop && order.first() == 0))
                 v.setViewVisibility(R.id.bg_img, View.VISIBLE)
             } else v.setViewVisibility(R.id.bg_img, View.GONE)
             // Section 1 (clock, weather, dates): its own panel, if given any opacity
@@ -378,7 +378,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             v.setViewVisibility(R.id.gap1, if (showTop && stripTop) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap2, if (showBar && (showTop || stripTop)) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.gap3, if (stripAfterBar) View.VISIBLE else View.GONE)
-            // Makkah: a gold band across the gap just below the clock section
+            // Kiswa Gold: a gold band across the gap just below the clock section
             val bandGap = when {
                 theme != Motifs.MAKKAH || prefs.bgOpacity < CLEAR || !showTop -> 0
                 stripTop -> R.id.band_1

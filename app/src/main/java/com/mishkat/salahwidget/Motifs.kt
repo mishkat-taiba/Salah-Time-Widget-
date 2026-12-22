@@ -15,13 +15,14 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Each theme's picture behind the widget, drawn faintly over its ground:
  * Night navy: stars. Classic: an eight-pointed-star lattice. Madinah green: palm fronds hanging from the corner.
  * Desert night: a mountain rising on the right under stars. Paper: squared exercise paper with a red margin and
- * a ten-pointed star being drawn in grey. Makkah: the rings of the mataf (the gold band is drawn by the widget, in a gap).
+ * a ten-pointed star being drawn in grey. Kiswa Gold: the rings of the mataf round the Kaaba (the gold band is drawn by the widget, in a gap).
  */
 object Motifs {
     const val NAVY = 0; const val CLASSIC = 1; const val GREEN = 2; const val DESERT = 3; const val PAPER = 4; const val MAKKAH = 5; const val MARBLE = 8
@@ -31,16 +32,19 @@ object Motifs {
     private var slab: android.graphics.Bitmap? = null
     fun init(context: android.content.Context) { if (res == null) res = context.applicationContext.resources }
 
-    /** u: px per dp. fa: 0..1, the widget's opacity, so a see-through widget shows less. small: a 1x1. */
-    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean) {
+    /**
+     * u: px per dp. fa: 0..1, the widget's opacity, so a see-through widget shows less. small: a 1x1.
+     * clockTop: the widget opens with the clock and the weather, so the picture is placed clear of them.
+     */
+    fun draw(c: Canvas, w: Float, h: Float, u: Float, theme: Int, ground: Int, fa: Float, small: Boolean, clockTop: Boolean = false) {
         if (fa <= 0f) return
         when (theme) {
             NAVY -> stars(c, w, h, u, fa, small)
             CLASSIC -> lattice(c, w, h, u, ground, fa, small)
             GREEN -> palms(c, w, h, u, ground, fa, small)
             DESERT -> mountains(c, w, h, u, ground, fa, small)
-            PAPER -> paper(c, w, h, u, fa, small)
-            MAKKAH -> rings(c, w, h, u, fa, small)
+            PAPER -> paper(c, w, h, u, fa, small, clockTop)
+            MAKKAH -> rings(c, w, h, u, fa, small, clockTop)
             MARBLE -> marble(c, w, h, fa)
         }
         // the North Star, in the same place on both night skies
@@ -198,7 +202,7 @@ object Motifs {
 
     val PAPER_RED: Int = 0xFFB84A3E.toInt()
 
-    private fun paper(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean) {
+    private fun paper(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean, clockTop: Boolean) {
         // squared paper
         val grid = stroke(0.5f * u).apply { color = argb(0x2F5D50, 0.11f * fa); strokeCap = Paint.Cap.BUTT }
         val cell = 5 * u
@@ -210,10 +214,12 @@ object Motifs {
         if (small) return
         // a ten-pointed star mid-construction, in grey pencil: the circle, the guides, the star, the compass marks
         val grey = 0x6F7277
-        val r = min(min(w, h) * 0.19f, 38 * u); val cx = w - r * 1.45f; val cy = r * 1.45f
-        val thin = stroke(0.6f * u).apply { color = argb(grey, 0.11f * fa) }
+        // with a clock and weather: in the space between them, not behind the weather's text. Light enough to read over.
+        val r = if (clockTop) min(min(w * 0.09f, h * 0.2f), 34 * u) else min(min(w, h) * 0.19f, 38 * u)
+        val cx = if (clockTop) w * 0.622f else w - r * 1.45f; val cy = if (clockTop) min(h * 0.3f, 52 * u) else r * 1.45f
+        val thin = stroke(0.6f * u).apply { color = argb(grey, 0.07f * fa) }
         c.drawCircle(cx, cy, r, thin)
-        val dashed = stroke(0.6f * u).apply { color = argb(grey, 0.11f * fa); pathEffect = DashPathEffect(floatArrayOf(1.6f * u, 1.8f * u), 0f); strokeCap = Paint.Cap.BUTT }
+        val dashed = stroke(0.6f * u).apply { color = argb(grey, 0.07f * fa); pathEffect = DashPathEffect(floatArrayOf(1.6f * u, 1.8f * u), 0f); strokeCap = Paint.Cap.BUTT }
         for (k in 0 until 5) {
             val a = (-Math.PI / 2 + k * Math.PI / 5).toFloat()
             c.drawLine(cx - r * 1.2f * cos(a), cy - r * 1.2f * sin(a), cx + r * 1.2f * cos(a), cy + r * 1.2f * sin(a), dashed)
@@ -224,30 +230,33 @@ object Motifs {
             if (k == 0) star.moveTo(cx + r * cos(a), cy + r * sin(a)) else star.lineTo(cx + r * cos(a), cy + r * sin(a))
         }
         star.close()
-        c.drawPath(star, stroke(0.85f * u).apply { color = argb(grey, 0.22f * fa) })
-        val marks = stroke(0.6f * u).apply { color = argb(grey, 0.14f * fa) }
+        c.drawPath(star, stroke(0.85f * u).apply { color = argb(grey, 0.13f * fa) })
+        val marks = stroke(0.6f * u).apply { color = argb(grey, 0.085f * fa) }
         for (k in 0 until 10) {
             val a = -Math.PI / 2 + k * Math.PI / 5
             val px = cx + r * cos(a).toFloat(); val py = cy + r * sin(a).toFloat()
             val start = Math.toDegrees(a + Math.PI - 0.5).toFloat()
             c.drawArc(RectF(px - 3 * u, py - 3 * u, px + 3 * u, py + 3 * u), start, Math.toDegrees(1.0).toFloat(), false, marks)
         }
-        c.drawCircle(cx, cy, 0.9f * u, fill().apply { color = argb(grey, 0.22f * fa) })
+        c.drawCircle(cx, cy, 0.9f * u, fill().apply { color = argb(grey, 0.13f * fa) })
     }
 
     private const val GOLD = 0xD9B25C
 
-    private fun rings(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean) {
-        val cx = w * 1.02f; val cy = -h * 0.05f
+    private fun rings(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean, clockTop: Boolean) {
+        // over the weather the Kaaba comes in from the top edge, three of its sides showing, and the rings go round it
+        val side = (h * 0.056f).coerceIn(12 * u, 18 * u).roundToInt().toFloat() // the half that shows; the whole is twice this
+        val cx = if (clockTop) (w - 45 * u).roundToInt().toFloat() else w * 1.02f; val cy = if (clockTop) 0f else -h * 0.05f
         val step = (if (small) 9 else 14) * u
         val big = max(w, h)
         val p = stroke(0.9f * u)
-        var r = step
+        var r = if (clockTop) side * 1.42f + 3 * u else step
         while (r < big * 1.3f) {
             val a = 0.42f * max(0f, 1 - r / (big * (if (small) 1.1f else 0.95f)))
             if (a > 0.01f) { p.color = argb(Tone.mix(0xFF000000.toInt(), 0xFFD4AF5A.toInt(), 0.75f), a * fa); c.drawCircle(cx, cy, r, p) }
             r += step
         }
+        if (clockTop) c.drawRect(cx - side, 0f, cx + side, side, fill().apply { color = argb(GOLD, fa) })
     }
 
     /** Makkah's gold band: two fine gold rules with a soft gold sheen between them, fading out at both ends. */

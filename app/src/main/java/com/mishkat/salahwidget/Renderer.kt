@@ -50,7 +50,9 @@ data class WidgetLook(
             val p = palette(theme)
             fun mix(a: Int, b: Int, t: Float) = Tone.mix(a, b, t)
             // Text shadows: none on the solid picture themes, letterpress on Grid Notes, soft on Smoked Glass
-            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, mix(p.muted, p.card, 0.35f), widgetAccent(theme), p.line, p.plate, true,
+            return if (p.light) WidgetLook(p.card, p.bg, p.text, p.muted, p.muted, widgetAccent(theme),
+                // Grid Notes: a deeper track and plate, so both show on the cream
+                if (theme == Motifs.PAPER) 0xFFCDC4B1.toInt() else p.line, if (theme == Motifs.PAPER) 0xFFDDD4C1.toInt() else p.plate, true,
                 shadow = if (theme == Motifs.PAPER) 0xF2FFFFFF.toInt() else 0, motif = theme, press = theme == Motifs.PAPER)
             else WidgetLook(p.card, p.bg, Color.WHITE, mix(p.text, p.muted, 0.35f), p.muted, widgetAccent(theme), mix(p.card, Color.WHITE, 0.22f), p.plate, false,
                 shadow = if (theme == THEME_GLASS || theme == THEME_CLEAR) 0x66000000 else 0, motif = theme)
@@ -257,8 +259,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
      * The widget's background: the theme's ground as one rounded box, with a scatter of faint stars
      * gathered in the top corner (dark themes only). Drawn at low resolution and stretched, so it stays small.
      */
-    fun sky(wDp: Int, hDp: Int, opacity: Int, small: Boolean = false): Bitmap {
-        val k = 1.5f
+    fun sky(wDp: Int, hDp: Int, opacity: Int, small: Boolean = false, clockTop: Boolean = false): Bitmap {
+        // finer where the Kaaba is drawn, so its edges stay sharp
+        val k = if (clockTop && look.motif == Motifs.MAKKAH) 2.5f else 1.5f
         val w = (wDp * k).toInt().coerceAtLeast(10); val h = (hDp * k).toInt().coerceAtLeast(10)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -268,7 +271,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, ground)
         // the theme's picture stays inside the box, its rounded corners included
         c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW) })
-        Motifs.draw(c, w.toFloat(), h.toFloat(), k, look.motif, look.tint, opacity / 100f, small)
+        Motifs.draw(c, w.toFloat(), h.toFloat(), k, look.motif, look.tint, opacity / 100f, small, clockTop)
         return bmp
     }
 
@@ -357,8 +360,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             c.drawText(s, x, yy, p)
         }
         val ny = dp(8f) - nameDone.ascent()
-        // prayers in white, the times between them faded, as in the row of times
-        pts.forEachIndexed { i, p -> place(if (p.salah) nameDone else nameLater, p.name, i, ny) }
+        // prayers in full ink, and the time being counted down to; the other times between them faded
+        pts.forEachIndexed { i, p -> place(if (p.salah) nameDone else if (i == nextIdx) nameNext else nameLater, p.name, i, ny) }
         val barTop = ny + nameDone.descent() + dp(6f)
         val gap = dp(5f)
         for (i in 0 until seg) {
@@ -436,13 +439,13 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val u = s / 20f
-        val sun = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 210, 90) }
-        val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(244, 236, 208) }
-        // on a light wallpaper a white cloud would vanish: grey it and give everything a soft edge
-        val onLight = look.light && look.shadow != 0
+        val sun = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (look.light) 0xFFD9981E.toInt() else Color.rgb(255, 210, 90) }
+        val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (look.light) 0xFF8A6A1F.toInt() else Color.rgb(244, 236, 208) }
+        // on a light ground pale marks would vanish: deeper colours, and on a light wallpaper a soft edge too
+        val onLight = look.light
         val cloud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (onLight) 0xFF9AA3B0.toInt() else Color.WHITE }
-        if (onLight && !look.press) for (pp in listOf(sun, moon, cloud)) pp.setShadowLayer(u * 0.8f, 0f, u * 0.3f, 0x59000000)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(170, 215, 255); strokeWidth = 1.6f * u; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
+        if (onLight && look.shadow != 0 && !look.press) for (pp in listOf(sun, moon, cloud)) pp.setShadowLayer(u * 0.8f, 0f, u * 0.3f, 0x59000000)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (look.light) 0xFF4585BA.toInt() else Color.rgb(170, 215, 255); strokeWidth = 1.6f * u; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
         fun cloudAt(dy: Float) {
             val path = Path()
             path.addCircle(7f * u, 12f * u + dy, 3.6f * u, Path.Direction.CW)

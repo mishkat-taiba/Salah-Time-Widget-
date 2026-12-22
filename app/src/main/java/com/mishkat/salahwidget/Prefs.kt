@@ -59,7 +59,7 @@ const val RED_TWILIGHT_ANGLE = 15.0
 const val WHITE_TWILIGHT_ANGLE = 18.0
 
 /** Themes by stored number; the number never changes, so a choice survives a rename. */
-val THEME_NAMES = listOf("Starry Skies", "Andalusian Dreams", "Madinah Green", "Hira Nights", "Grid Notes", "Makkah Circuits", "Smoked Glass", "Clear", "Marble Walks")
+val THEME_NAMES = listOf("Starry Skies", "Andalusian Dreams", "Madinah Green", "Hira Nights", "Grid Notes", "Kiswa Gold", "Smoked Glass", "Clear", "Haram Marble")
 const val THEME_GLASS = 6
 const val THEME_CLEAR = 7
 /** The themes in the order they are offered: alphabetical. */

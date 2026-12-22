@@ -65,9 +65,9 @@ fun palette(i: Int): Palette = when (i) {
     2 -> Palette(0xFF0B231A.toInt(), 0xFF112F24.toInt(), 0xFF1D4B3A.toInt(), 0xFFEAF2EC.toInt(), 0xFF8FB0A3.toInt(), 0xFF1A5A42.toInt(), 0xFFC8B47A.toInt(), 0xFF163A2D.toInt(), iqama = 0xFF5FA0C8.toInt())
     3 -> Palette(0xFF191612.toInt(), 0xFF25201A.toInt(), 0xFF332C24.toInt(), 0xFFF3EBDD.toInt(), 0xFFA99C88.toInt(), 0xFF3B3226.toInt(), 0xFFC9A46A.toInt(), 0xFF2F2820.toInt(), iqama = 0xFF6FAE8F.toInt())
     // Grid Notes: parchment, a shade deeper than white so letterpress text shows
-    4 -> Palette(0xFFEFE9DC.toInt(), 0xFFF8F4EB.toInt(), 0xFFE0D9CA.toInt(), 0xFF1D1F22.toInt(), 0xFF6F7277.toInt(), 0xFFE6DFD0.toInt(), 0xFF2F5D50.toInt(), 0xFFE8E2D5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
-    // Makkah: black, with gold
-    // Marble Walks: the white marble of the Haram, with a deep green accent
+    4 -> Palette(0xFFEFE9DC.toInt(), 0xFFF8F4EB.toInt(), 0xFFE0D9CA.toInt(), 0xFF1D1F22.toInt(), 0xFF5C5F64.toInt(), 0xFFE6DFD0.toInt(), 0xFF2F5D50.toInt(), 0xFFE8E2D5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
+    // Kiswa Gold: black, with gold
+    // Haram Marble: the white marble of the Haram, with a deep green accent
     8 -> Palette(0xFFF5F4F1.toInt(), 0xFFFFFFFF.toInt(), 0xFFE3E1DC.toInt(), 0xFF1D1F22.toInt(), 0xFF64676C.toInt(), 0xFFE9E7E2.toInt(), 0xFF2F6B55.toInt(), 0xFFECEAE5.toInt(), true, iqama = 0xFF2F7D6A.toInt())
     // Smoked Glass and Clear: neutral smoked grey; the screen or the wallpaper shows through
     6, 7 -> Palette(0xFF16181B.toInt(), 0xFF2A2C31.toInt(), 0xFF3A3D43.toInt(), 0xFFF2F3F5.toInt(), 0xFFA3A7AE.toInt(), 0xFF33363C.toInt(), 0xFFF2C66D.toInt(), 0xFF2E3136.toInt(), iqama = 0xFF7BC4A0.toInt())
