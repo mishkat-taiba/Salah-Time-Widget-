@@ -72,8 +72,10 @@ fun palette(i: Int): Palette = when (i) {
     // Smoked Glass and Clear: neutral smoked grey; the screen or the wallpaper shows through
     6, 7 -> Palette(0xFF16181B.toInt(), 0xFF2A2C31.toInt(), 0xFF3A3D43.toInt(), 0xFFF2F3F5.toInt(), 0xFFA3A7AE.toInt(), 0xFF33363C.toInt(), 0xFFF2C66D.toInt(), 0xFF2E3136.toInt(), iqama = 0xFF7BC4A0.toInt())
     5 -> Palette(0xFF000000.toInt(), 0xFF141416.toInt(), 0xFF26262A.toInt(), 0xFFF2F2F2.toInt(), 0xFF9A9AA0.toInt(), 0xFF1C1C20.toInt(), 0xFFD9B25C.toInt(), 0xFF1E1E22.toInt(), iqama = 0xFF6FAE8F.toInt())
-    // Classic: the look of the first settings screen
-    else -> Palette(0xFF16181C.toInt(), 0xFF22252B.toInt(), 0xFF2E3239.toInt(), 0xFFECEEF1.toInt(), 0xFF9CA1A9.toInt(), 0xFF3A3E46.toInt(), 0xFFF6DF94.toInt(), 0xFF30343B.toInt())
+    // Damask Rose: blush, plum text, a rose accent; a spray of roses hangs from the top
+    9 -> Palette(0xFFF7ECEC.toInt(), 0xFFFBF3F3.toInt(), 0xFFEDCBD2.toInt(), 0xFF2B1B23.toInt(), 0xFF7A5E68.toInt(), 0xFFEED5DA.toInt(), 0xFFA63A59.toInt(), 0xFFF0DEE2.toInt(), true, iqama = 0xFF2F7D6A.toInt())
+    // Andalusian Dreams: al-Hamra, "the red one": oxblood, with saffron
+    else -> Palette(0xFF2A1310.toInt(), 0xFF3A1C17.toInt(), 0xFF4A2620.toInt(), 0xFFF6E9E2.toInt(), 0xFFC9A99C.toInt(), 0xFF5A3129.toInt(), 0xFFE9B25A.toInt(), 0xFF4E2A23.toInt())
 }
 
 /** The app's ground: the theme colour, with a faint starry sky gathered in the top corner on dark themes. Fixed to the screen, so it does not scroll. */
@@ -242,7 +244,8 @@ class Ui(val a: Activity) {
      */
     fun tabHeader(col: LinearLayout, title: String, logo: Boolean, line1: CharSequence, line2: CharSequence, right: CharSequence? = null, vararg actions: View) {
         val row = horizontal().apply { minimumHeight = px(56) }
-        if (logo) row.addView(android.widget.ImageView(a).apply { setImageResource(R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        // on the light themes the mark sits on a navy disc, as on the app icon, so its gold still reads
+        if (logo) row.addView(android.widget.ImageView(a).apply { setImageResource(if (p.light) R.drawable.logo_disc else R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = -px(10); marginEnd = px(0) })
         row.addView(text(title, 24f, medium = true).apply { letterSpacing = -0.01f }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.forEach { row.addView(it) }

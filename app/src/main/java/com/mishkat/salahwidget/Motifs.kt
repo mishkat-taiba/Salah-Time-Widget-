@@ -25,7 +25,7 @@ import kotlin.math.sin
  * a ten-pointed star being drawn in grey. Kiswa Gold: the rings of the mataf round the Kaaba (the gold band is drawn by the widget, in a gap).
  */
 object Motifs {
-    const val NAVY = 0; const val CLASSIC = 1; const val GREEN = 2; const val DESERT = 3; const val PAPER = 4; const val MAKKAH = 5; const val MARBLE = 8
+    const val NAVY = 0; const val CLASSIC = 1; const val GREEN = 2; const val DESERT = 3; const val PAPER = 4; const val MAKKAH = 5; const val MARBLE = 8; const val ROSE = 9
 
     /** Where the marble slab comes from: set once from any context before drawing (the widget and the app both do). */
     private var res: android.content.res.Resources? = null
@@ -47,6 +47,7 @@ object Motifs {
             PAPER -> paper(c, w, h, u, fa, small || app, clockTop, margin = if (small) 8f else 10f)
             MAKKAH -> rings(c, w, h, u, fa, small, clockTop)
             MARBLE -> marble(c, w, h, fa)
+            ROSE -> roses(c, w, h, u, ground, fa, small)
         }
         // the North Star, in the same place on both night skies
         if (theme == NAVY || theme == DESERT) northStar(c, w * 0.62f, inset + if (small) h * 0.16f else min(h * 0.16f, 30 * u), u, fa)
@@ -102,12 +103,12 @@ object Motifs {
 
     private fun lattice(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean) {
         val cell = (if (small) 22 else 34) * u
-        val line = Tone.mix(ground, 0xFFF6DF94.toInt(), 0.5f)
-        val p = stroke(0.8f * u)
+        val line = Tone.mix(ground, 0xFFE9B25A.toInt(), 0.6f)
+        val p = stroke(0.9f * u)
         val cols = (w / cell).toInt() + 2; val rows = (h / cell).toInt() + 2
         val path = Path()
         for (j in 0 until rows) for (i in 0 until cols) {
-            val a = fade(i, j, cols, rows, small)
+            val a = fade(i, j, cols, rows, small) * 1.44f
             if (a <= 0.01f) continue
             p.color = argb(line, a * fa)
             val cx = w - i * cell; val cy = j * cell; val r = cell * 0.42f
@@ -123,6 +124,74 @@ object Motifs {
             c.drawLine(cx, cy + r * 0.75f, cx, cy + cell - r * 0.75f, p)
         }
     }
+
+    /** Damask Rose: a spray of roses hanging from the top edge between the clock and the weather, and a few fallen petals. */
+    private fun roses(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean) {
+        val ink = 0xFFE8C0CA.toInt()
+        val petal = fill().apply { color = argb(0xE8AFC0, 0.59f * fa) }
+        val rnd = Random(9)
+        for ((fx, fy) in listOf(0.49f to 0.29f, 0.54f to 0.38f, 0.97f to 0.48f, 0.29f to 0.69f, 0.91f to 0.68f, 0.67f to 0.92f, 0.11f to 0.94f)) {
+            if (small && fx < 0.4f) continue
+            val s = (3.5f + rnd.nextFloat() * 1.5f) * u
+            c.save(); c.rotate(rnd.nextFloat() * 180f, fx * w, fy * h)
+            c.drawOval(RectF(fx * w - s, fy * h - s * 0.62f, fx * w + s, fy * h + s * 0.62f), petal); c.restore()
+        }
+        val k = if (small) 0.7f else 1f
+        val x0 = if (small) w * 0.72f else max(w * 0.6f, w - 105 * u)
+        c.save(); c.translate(x0, 0f); c.scale(k * u, k * u)
+        val line = stroke(0.8f).apply { color = argb(ink, fa) }
+        fun mixed(t: Float) = fill().apply { color = argb(Tone.mix(ground, ink, t), fa) }
+        fun curve(vararg p: Float) = Path().apply { moveTo(p[0], p[1]); cubicTo(p[2], p[3], p[4], p[5], p[6], p[7]) }
+        c.drawPath(curve(0f, 0f, -8f, 15f, -16f, 29f, -25f, 45f), line)
+        c.drawPath(curve(-7f, 13f, 0f, 18f, 5f, 20f, 11f, 22f), line)
+        c.drawPath(curve(-23f, 42f, -35f, 61f, -44f, 75f, -50f, 85f), line)
+        fun leaf(x: Float, y: Float, a: Float, l: Float) {
+            c.save(); c.translate(x, y); c.rotate(a)
+            val p = Path().apply { moveTo(0f, 0f); cubicTo(l * .3f, -l * .28f, l * .75f, -l * .22f, l, 0f); cubicTo(l * .75f, l * .22f, l * .3f, l * .28f, 0f, 0f); close() }
+            c.drawPath(p, mixed(0.2f)); c.drawPath(p, line); c.drawLine(l * .08f, 0f, l * .85f, 0f, line); c.restore()
+        }
+        leaf(-11f, 10f, 200f, 15f); leaf(-4f, 16f, -15f, 13f); leaf(-35f, 62f, 170f, 15f); leaf(-40f, 73f, 15f, 13f)
+        rose(c, -26f, 46f, 23f, 8f, line, ::mixed)
+        rose(c, -50f, 86f, 10f, 30f, line, ::mixed)
+        // a closed bud at the tip of the side shoot
+        c.save(); c.translate(14f, 23f); c.rotate(60f)
+        val r = 6f
+        val bud = Path().apply { moveTo(0f, r); cubicTo(-1.1f * r, .6f * r, -.8f * r, -.9f * r, 0f, -1.2f * r); cubicTo(.8f * r, -.9f * r, 1.1f * r, .6f * r, 0f, r); close() }
+        c.drawPath(bud, mixed(0.3f)); c.drawPath(bud, line)
+        c.drawPath(curve(-.2f * r, -1.1f * r, .4f * r, -.5f * r, .3f * r, .2f * r, -.1f * r, .6f * r), line)
+        for (sx in floatArrayOf(-1f, 1f)) c.drawPath(curve(0f, .9f * r, sx * .6f * r, 1.1f * r, sx * .9f * r, .7f * r, sx * r, .3f * r), line)
+        c.restore()
+        c.restore()
+    }
+
+    /** A garden rose seen from above: three rings of broad scalloped petals with curled lips, and a furled bud at the heart. */
+    private fun rose(c: Canvas, x: Float, y: Float, r: Float, rot: Float, line: Paint, mixed: (Float) -> Paint) {
+        c.save(); c.translate(x, y); c.rotate(rot)
+        fun px(rr: Float, a: Float) = rr * cos(a)
+        fun py(rr: Float, a: Float) = rr * sin(a)
+        for ((n, rin, rout, off, f) in listOf(Ring(5, .48f, 1f, 0f, .16f), Ring(5, .34f, .78f, 36f, .24f), Ring(4, .22f, .56f, 12f, .32f))) {
+            val th = (Math.PI / n).toFloat() * 1.15f
+            for (k in 0 until n) {
+                val a = Math.toRadians(off.toDouble()).toFloat() + k * 2f * Math.PI.toFloat() / n
+                val i0 = rin * r; val o = rout * r
+                val p = Path().apply {
+                    moveTo(px(i0, a - th), py(i0, a - th))
+                    cubicTo(px(o * 1.02f, a - th * 1.05f), py(o * 1.02f, a - th * 1.05f), px(o * 1.12f, a - th * .35f), py(o * 1.12f, a - th * .35f), px(o, a), py(o, a))
+                    cubicTo(px(o * 1.12f, a + th * .35f), py(o * 1.12f, a + th * .35f), px(o * 1.02f, a + th * 1.05f), py(o * 1.02f, a + th * 1.05f), px(i0, a + th), py(i0, a + th))
+                    cubicTo(px(i0 * 1.3f, a + th * .4f), py(i0 * 1.3f, a + th * .4f), px(i0 * 1.3f, a - th * .4f), py(i0 * 1.3f, a - th * .4f), px(i0, a - th), py(i0, a - th))
+                    close()
+                }
+                c.drawPath(p, mixed(f)); c.drawPath(p, line)
+                val lip = o * .86f
+                c.drawArc(RectF(-lip, -lip, lip, lip), Math.toDegrees((a - th * .45f).toDouble()).toFloat(), Math.toDegrees((th * .9f).toDouble()).toFloat(), false, line)
+            }
+        }
+        c.drawCircle(0f, 0f, r * .24f, mixed(.42f))
+        for ((rr, a0, a1) in listOf(Triple(.23f, 190f, 450f), Triple(.15f, 10f, 290f), Triple(.08f, 160f, 400f)))
+            c.drawArc(RectF(-rr * r, -rr * r, rr * r, rr * r), a0, a1 - a0, false, line)
+        c.restore()
+    }
+    private data class Ring(val n: Int, val rin: Float, val rout: Float, val off: Float, val f: Float)
 
     /** A date-palm frond: a curved stem with narrow tapered leaflets in a V along it. */
     private fun frond(c: Canvas, x0: Float, y0: Float, angDeg: Float, length: Float, bend: Float, col: Int, u: Float) {

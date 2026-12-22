@@ -57,7 +57,7 @@ run() { # condition size(unused) density fontscale theme
     k=$((k + 1))
   done
   # The compact widget and the ring in each theme, to see each theme's picture
-  for t in 0 1 2 3 4 5 6 7 8; do
+  for t in 0 1 2 3 4 5 6 7 8 9; do
     for pair in full:0:50 two:1:20 ring:3:30; do
       IFS=: read -r kind kk base <<< "$pair"
       adb shell am force-stop $PKG
