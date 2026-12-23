@@ -323,7 +323,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             val greg = Instant.ofEpochMilli(now).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
             val hj = runCatching { PrayerCalc.hijriNow(now, prefs) }.getOrNull()
             val hijri = hj?.let { "${it.first} ${PrayerCalc.HIJRI_MONTHS[it.second]} ${it.third}" } ?: ""
-            v.setTextViewText(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
+            v.setTextViewTextT(R.id.date, if (hijri.isEmpty()) greg else "$greg  ·  $hijri")
             v.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
             // Weather: four short lines (icon and temperature, condition, high and low, place)
@@ -332,18 +332,18 @@ open class SalahWidgetProvider : AppWidgetProvider() {
             if (w != null) {
                 v.setViewVisibility(R.id.wx_icon, View.VISIBLE)
                 v.setImageViewBitmap(R.id.wx_icon, rTop.weatherIcon(w.code, w.day))
-                v.setTextViewText(R.id.wx_temp, "${w.temp.roundToInt()}°")
+                v.setTextViewTextT(R.id.wx_temp, "${w.temp.roundToInt()}°")
                 wxLines = listOf(Weather.word(w.code), "H ${w.hi.roundToInt()}°  L ${w.lo.roundToInt()}°", prefs.place)
                 v.setViewVisibility(R.id.wx_hl, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.wx_icon, View.GONE)
-                v.setTextViewText(R.id.wx_temp, "")
+                v.setTextViewTextT(R.id.wx_temp, "")
                 wxLines = listOf("Weather loading", "", prefs.place)
                 v.setViewVisibility(R.id.wx_hl, View.GONE)
             }
-            v.setTextViewText(R.id.wx_cond, wxLines[0])
-            v.setTextViewText(R.id.wx_hl, wxLines[1])
-            v.setTextViewText(R.id.wx_place, wxLines[2])
+            v.setTextViewTextT(R.id.wx_cond, wxLines[0])
+            v.setTextViewTextT(R.id.wx_hl, wxLines[1])
+            v.setTextViewTextT(R.id.wx_place, wxLines[2])
             v.setTextViewTextSize(R.id.wx_temp, TypedValue.COMPLEX_UNIT_SP, 28f * scale)
             for (t in intArrayOf(R.id.wx_cond, R.id.wx_hl, R.id.wx_place)) v.setTextViewTextSize(t, TypedValue.COMPLEX_UNIT_SP, SMALL * scale)
 
@@ -457,16 +457,16 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.head_row, View.VISIBLE)
                 v.setViewVisibility(R.id.foot_row, View.GONE)
                 // reads as a sentence: "Midnight in 2:02:52", the name in white, the countdown in the accent
-                v.setTextViewText(R.id.head_next, s.stages[s.stageNext].let { if (it.key == "maghribend") "Shafaq" else it.name })
-                v.setTextViewText(R.id.cd_label_t, "in")
+                v.setTextViewTextT(R.id.head_next, s.stages[s.stageNext].let { if (it.key == "maghribend") "Shafaq" else it.name })
+                v.setTextViewTextT(R.id.cd_label_t, "in")
                 v.setChronometer(R.id.chrono_t, elapsedBase(s.stages[s.stageNext].at), null, true)
                 v.setChronometerCountDown(R.id.chrono_t, true)
                 v.setImageViewBitmap(R.id.bar_img, rBar.stages(barPx, now, s.stages, s.stageNext, prefs, h24, forbidNow))
                 if (forbidNow != null) {
                     // the headline says so, counting down to its end, in red
                     val red = if (barLook.light) 0xFFB8432F.toInt() else 0xFFE86A5C.toInt()
-                    v.setTextViewText(R.id.head_next, "Forbidden time")
-                    v.setTextViewText(R.id.cd_label_t, "ends in")
+                    v.setTextViewTextT(R.id.head_next, "Forbidden time")
+                    v.setTextViewTextT(R.id.cd_label_t, "ends in")
                     v.setChronometer(R.id.chrono_t, elapsedBase(forbidNow.to), null, true)
                     v.setTextColor(R.id.head_next, red); v.setTextColor(R.id.cd_label_t, red); v.setTextColor(R.id.chrono_t, red)
                 }
@@ -479,9 +479,9 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.head_row, View.GONE)
                 v.setViewVisibility(R.id.foot_row, View.VISIBLE)
                 v.setImageViewBitmap(R.id.bar_img, rBar.single(barPx, now, from, to, iq, prefs, fromLabel, to.name, forbidNow))
-                v.setTextViewText(R.id.foot_from, hm(from.at))
-                v.setTextViewText(R.id.foot_to, hm(to.at))
-                v.setTextViewText(R.id.cd_label_b, if (iq) "iqama in" else "in")
+                v.setTextViewTextT(R.id.foot_from, hm(from.at))
+                v.setTextViewTextT(R.id.foot_to, hm(to.at))
+                v.setTextViewTextT(R.id.cd_label_b, if (iq) "iqama in" else "in")
                 // In the iqama window only the countdown changes: "iqama in 11:02" in the theme's accent
                 v.setTextColor(R.id.cd_label_b, if (iq) barLook.fill else barLook.inkSoft)
                 v.setTextColor(R.id.chrono_b, if (iq) barLook.fill else barLook.ink)
@@ -500,7 +500,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                     else -> "Suhoor ends in" to PrayerCalc.dayTimes(day + 1, prefs)[0].at
                 }
                 v.setViewVisibility(R.id.fast_box, View.VISIBLE)
-                v.setTextViewText(R.id.fast_label, label)
+                v.setTextViewTextT(R.id.fast_label, label)
                 // Live countdown, the same format as the bar's.
                 v.setChronometer(R.id.fast_time, SystemClock.elapsedRealtime() + (at - now), null, true)
                 v.setChronometerCountDown(R.id.fast_time, true)

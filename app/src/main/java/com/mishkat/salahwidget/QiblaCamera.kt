@@ -463,11 +463,11 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
             paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.5f); paint.color = 0xB4FFFFFF.toInt()
             c.drawLine(x, hy - dp(8f), x, hy + dp(8f), paint)
             val lab = "$deg\u00B0"
-            val lw = tp.measureText(lab) + dp(12f); val lh = tp.textSize + dp(8f)
+            val lw = tp.measureTextT(lab) + dp(12f); val lh = tp.textSize + dp(8f)
             val r = RectF(x - lw / 2, hy + dp(12f), x + lw / 2, hy + dp(12f) + lh)
             paint.style = Paint.Style.FILL; paint.color = 0x6E000000
             c.drawRoundRect(r, lh / 2, lh / 2, paint)
-            c.drawText(lab, x, r.centerY() + tp.textSize * 0.35f, tp)
+            c.drawTextT(lab, x, r.centerY() + tp.textSize * 0.35f, tp)
         }
     }
 
@@ -498,11 +498,11 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         val x = (kx + (bx - kx) * 0.32f).coerceIn(dp(60f), width - dp(60f))
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) * fs; typeface = medium; color = p.text; textAlign = Paint.Align.CENTER }
         val lab = "${"%,d".format(km)} km"
-        val lw = tp.measureText(lab) + dp(24f); val lh = tp.textSize + dp(14f)
+        val lw = tp.measureTextT(lab) + dp(24f); val lh = tp.textSize + dp(14f)
         val r = RectF(x - lw / 2, y - lh / 2, x + lw / 2, y + lh / 2)
         paint.shader = null; paint.style = Paint.Style.FILL; paint.color = panel
         c.drawRoundRect(r, dp(10f), dp(10f), paint)
-        c.drawText(lab, x, y + tp.textSize * 0.35f, tp)
+        c.drawTextT(lab, x, y + tp.textSize * 0.35f, tp)
     }
 
     /** Close: a round X on a soft dark disc, top right. Back closes too. */
@@ -551,16 +551,16 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         c.drawRoundRect(box, dp(16f), dp(16f), paint)
         paint.color = dotCol
         c.drawCircle(box.left + dp(16f), box.top + dp(14f) + tp.textSize * 0.55f, dp(4.5f), paint)
-        c.drawText(title, box.left + dp(30f), box.top + dp(14f) + tp.textSize * 0.9f, tp)
+        c.drawTextT(title, box.left + dp(30f), box.top + dp(14f) + tp.textSize * 0.9f, tp)
         var y = box.top + dp(20f) + tp.textSize + sp.textSize
-        for (l in lines) { c.drawText(l, box.left + dp(30f), y, sp); y += sp.textSize * 1.3f }
+        for (l in lines) { c.drawTextT(l, box.left + dp(30f), y, sp); y += sp.textSize * 1.3f }
         // Calibrate, inside the panel, under the reading it improves
-        val cw = calTp.measureText("Calibrate") + dp(32f)
+        val cw = calTp.measureTextT("Calibrate") + dp(32f)
         val ct = y - sp.textSize + dp(10f)
         calRect.set(box.left + dp(30f), ct, box.left + dp(30f) + cw, ct + calH)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.5f); paint.color = p.text
         c.drawRoundRect(calRect, calH / 2, calH / 2, paint)
-        c.drawText("Calibrate", calRect.centerX(), calRect.centerY() + calTp.textSize * 0.35f, calTp)
+        c.drawTextT("Calibrate", calRect.centerX(), calRect.centerY() + calTp.textSize * 0.35f, calTp)
         // the small compass: where the Qibla lies, as a sector, even when it is behind you
         val ccx = margin + cr; val ccy = bottomY - cr
         paint.style = Paint.Style.FILL; paint.color = panel
@@ -579,10 +579,10 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
     private fun message(c: Canvas, w: Float, h: Float, title: String, body: String) {
         text.textSize = dp(18f) * fs; text.color = Color.WHITE; text.textAlign = Paint.Align.CENTER; text.typeface = medium
         text.setShadowLayer(dp(3f), 0f, dp(1f), 0x99000000.toInt())
-        c.drawText(title, w / 2, h / 2 - dp(10f), text)
+        c.drawTextT(title, w / 2, h / 2 - dp(10f), text)
         val t2 = Paint(text).apply { textSize = dp(14f) * fs; typeface = android.graphics.Typeface.DEFAULT }
         var y = h / 2 + dp(18f)
-        for (l in wrapText(body, t2, w - dp(64f))) { c.drawText(l, w / 2, y, t2); y += t2.textSize * 1.35f }
+        for (l in wrapText(body, t2, w - dp(64f))) { c.drawTextT(l, w / 2, y, t2); y += t2.textSize * 1.35f }
         text.clearShadowLayer()
     }
 
@@ -591,7 +591,7 @@ class QiblaOverlay(context: Context, private val p: Palette, private val qibla: 
         val out = ArrayList<String>(); var cur = ""
         for (word in s.split(" ")) {
             val t = if (cur.isEmpty()) word else "$cur $word"
-            if (p.measureText(t) <= room || cur.isEmpty()) cur = t else { out += cur; cur = word }
+            if (p.measureTextT(t) <= room || cur.isEmpty()) cur = t else { out += cur; cur = word }
         }
         if (cur.isNotEmpty()) out += cur
         return out
@@ -713,8 +713,8 @@ class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
         dot?.background = ui.oval(colour)
         val poor = level == SensorManager.SENSOR_STATUS_ACCURACY_LOW || level == SensorManager.SENSOR_STATUS_UNRELIABLE
         when {
-            turned == 0f -> s.text = "Start moving the phone"
-            turned < NEEDED -> s.text = "Calibrating\u2026 ${(turned / NEEDED * 100).toInt()}%"
+            turned == 0f -> s.text = Tr.t("Start moving the phone")
+            turned < NEEDED -> s.text = Tr.t("Calibrating\u2026 ${(turned / NEEDED * 100).toInt()}%")
             // enough movement and High; or twice as much, and as good as this phone gets here
             level == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || (turned >= 2 * NEEDED && !poor) -> {
                 finished = true
@@ -723,8 +723,8 @@ class CalibrateSheet(private val activity: Activity, private val ui: Ui) {
                 runCatching { activity.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE)) }
                 s.postDelayed({ runCatching { dialog?.dismiss() } }, 1500)
             }
-            turned >= 2 * NEEDED -> s.text = "Still low here. Move away from metal and try again."
-            else -> s.text = "Keep going.$acc"
+            turned >= 2 * NEEDED -> s.text = Tr.t("Still low here. Move away from metal and try again.")
+            else -> s.text = Tr.t("Keep going.$acc")
         }
     }
 

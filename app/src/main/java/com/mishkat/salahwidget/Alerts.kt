@@ -161,14 +161,16 @@ object Alerts {
         val friday = java.time.LocalDate.now(Zones.current).dayOfWeek.value == 5
         val kahf = dua == null && friday && prefs.kahfReminder
         val title = "Ḍuḥā has begun · " + (if (t.label.isNotEmpty()) t.label else "Today's duʿāʾ")
-        val body = t.dua.ar + "\n\n" + t.dua.en + (if (kahf) "\n\nRead Sūrat al-Kahf today." else "")
+        // in Arabic, the duʿāʾ alone and its source; in English, the Arabic and its meaning
+        val body = if (Tr.ar) t.dua.ar + "\n\n" + Tr.s(t.dua.src) + (if (kahf) "\n\nاقرأ سورة الكهف اليوم." else "")
+            else t.dua.ar + "\n\n" + t.dua.en + (if (kahf) "\n\nRead Sūrat al-Kahf today." else "")
         val open = PendingIntent.getActivity(context, 43, Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "today")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(context, CH_QUIET)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(title)
-            .setContentText(t.dua.en)
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentTitle(Tr.t(title))
+            .setContentText(if (Tr.ar) t.dua.ar else t.dua.en)
+            .setStyle(Notification.BigTextStyle().bigText(Tr.t(body)))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
@@ -191,9 +193,9 @@ object Alerts {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(a.title)
-            .setContentText(a.text.substringBefore("\n"))
-            .setStyle(Notification.BigTextStyle().bigText(a.text))
+            .setContentTitle(Tr.t(a.title))
+            .setContentText(Tr.t(a.text.substringBefore("\n")))
+            .setStyle(Notification.BigTextStyle().bigText(Tr.t(a.text)))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (channel == CH_ADHAN || channel.startsWith("adhan_rec_")) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
@@ -201,7 +203,7 @@ object Alerts {
             // what to say after the adhan, one tap away
             val after = PendingIntent.getActivity(context, 44, Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "adhan")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Duʿāʾ after adhan", after).build())
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, Tr.s("Duʿāʾ after adhan"), after).build())
         }
         val n = b.build()
         context.getSystemService(NotificationManager::class.java).notify(a.kind.hashCode() + a.key.hashCode(), n)

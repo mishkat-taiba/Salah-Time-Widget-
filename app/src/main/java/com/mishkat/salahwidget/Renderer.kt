@@ -158,8 +158,8 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     private val rowGap get() = dp(8f)
 
     private fun colWidth(c: Cell, k: Float, ka: Float, kt: Float): Float {
-        val n = c.lines.maxOf { stripPaint(if (c.salah) nameSal * k else nameAux * ka).measureText(it) }
-        return maxOf(n, stripPaint(timeSz * kt).measureText(c.time))
+        val n = c.lines.maxOf { stripPaint(if (c.salah) nameSal * k else nameAux * ka).measureTextT(it) }
+        return maxOf(n, stripPaint(timeSz * kt).measureTextT(c.time))
     }
 
     /**
@@ -217,7 +217,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val lineH = nSize * 1.2f
         val inner = widthPx - 2 * sidePad
         var top = extra
-        for (row in L.rows) {
+        // in Arabic the row of times reads right to left, Fajr on the right
+        for (rowIn in L.rows) {
+            val row = if (Tr.ar) rowIn.reversed() else rowIn
             val content = lineH * (row.maxOf { it.lines.size } - 1) + nSize * cap + nameToTime + tSize * cap + timeToLine + lineW / 2
             val firstNameBase = top + padV + nSize * cap + lineH * (row.maxOf { it.lines.size } - 1)
             val timeBase = firstNameBase + nameToTime + tSize * cap
@@ -237,15 +239,15 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
                 val col = if (c.salah) ink else (ink and 0x00FFFFFF) or 0xC8000000.toInt()
                 val np = stripPaint(if (c.salah) nameSal * L.k else nameAux * L.ka).apply { color = col }
                 val tp = stripPaint(tSize).apply { color = col }
-                cv.drawText(c.time, cx, timeBase, tp)
+                cv.drawTextT(c.time, cx, timeBase, tp)
                 if (c.salah) {
-                    val half = tp.measureText(c.time) * 0.28f
+                    val half = tp.measureTextT(c.time) * 0.28f
                     val ul = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = lineW; strokeCap = Paint.Cap.ROUND; shade(this) }
                     cv.drawLine(cx - half, uy, cx + half, uy, ul)
                 }
                 var y = timeBase - tSize * cap - nameToTime
                 for (line in c.lines.reversed()) {
-                    cv.drawText(line, cx, y, np)
+                    cv.drawTextT(line, cx, y, np)
                     y -= lineH
                 }
                 x += w + gap
@@ -279,12 +281,12 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
     /** Width in dp of a line of live text at this size (sp, before the widget's scale). */
     fun textWidthDp(s: String, sizeSp: Float, isBold: Boolean = false): Float {
         val p = Paint().apply { textSize = sizeSp * density * fontScale; typeface = if (isBold) bold else regular }
-        return p.measureText(s) / density
+        return p.measureTextT(s) / density
     }
 
     fun clockFitSp(roomDp: Float): Float {
         val p = Paint().apply { textSize = 100f * density * fontScale; typeface = bold; letterSpacing = -0.03f }
-        val wDp = p.measureText("12:59") / density
+        val wDp = p.measureTextT("12:59") / density
         return 100f * roomDp / wDp * 0.97f
     }
 
@@ -311,14 +313,14 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val top = -name.ascent()
-        c.drawText(fromLabel, pad, top, name)
-        c.drawText(toLabel, widthPx - pad - name.measureText(toLabel), top, name)
+        c.drawTextT(fromLabel, pad, top, name)
+        c.drawTextT(toLabel, widthPx - pad - name.measureTextT(toLabel), top, name)
         // during a forbidden time: a note in red between the two names, if it fits
         if (forbidden != null) {
             val note = text(14f, forbidRed, false)
-            val t = "Forbidden time"; val w = note.measureText(t)
-            val free = widthPx - 2 * pad - name.measureText(fromLabel) - name.measureText(toLabel)
-            if (w + dp(16f) <= free) c.drawText(t, (widthPx - w) / 2f, top, note)
+            val t = "Forbidden time"; val w = note.measureTextT(t)
+            val free = widthPx - 2 * pad - name.measureTextT(fromLabel) - name.measureTextT(toLabel)
+            if (w + dp(16f) <= free) c.drawTextT(t, (widthPx - w) / 2f, top, note)
         }
         val barTop = top + name.descent() + dp(8f)
         val fill = look.fill
@@ -355,9 +357,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val seg = pts.size - 1
         fun xAt(i: Int) = pad + inner * i / seg
         fun place(p: Paint, s: String, i: Int, yy: Float) {
-            val w = p.measureText(s)
+            val w = p.measureTextT(s)
             val x = when (i) { 0 -> pad; seg -> widthPx - pad - w; else -> xAt(i) - w / 2 }
-            c.drawText(s, x, yy, p)
+            c.drawTextT(s, x, yy, p)
         }
         val ny = dp(8f) - nameDone.ascent()
         // prayers in full ink, and the time being counted down to; the other times between them faded
@@ -411,7 +413,7 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
         val big = text(minOf(15f, rh / dp(1f) * 0.42f / (fontScale * scale)).coerceAtLeast(9f), ink, false).apply { textAlign = Paint.Align.CENTER }
         val small = text(minOf(10f, rh / dp(1f) * 0.28f / (fontScale * scale)).coerceAtLeast(7f), dim, false).apply { textAlign = Paint.Align.CENTER }
         val wk = text(10f, dim, false).apply { textAlign = Paint.Align.CENTER }
-        listOf("S", "M", "T", "W", "T", "F", "S").forEachIndexed { i, l -> c.drawText(l, cw * i + cw / 2, head - dp(6f), wk) }
+        Tr.weekLetters().forEachIndexed { i, l -> c.drawTextT(l, cw * i + cw / 2, head - dp(6f), wk) }
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f); color = look.fill }
         val under = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.fill; strokeWidth = dp(1.3f); strokeCap = Paint.Cap.ROUND }
         cells.forEachIndexed { i, d ->
@@ -420,9 +422,9 @@ class Renderer(private val density: Float, private val scale: Float, family: Str
             val top = head + rh * (slot / 7)
             val bigY = top + rh * 0.5f
             big.color = if (d.occasion) look.fill else ink
-            c.drawText(d.big.toString(), cx, bigY, big)
+            c.drawTextT(d.big.toString(), cx, bigY, big)
             val smallY = bigY + small.textSize * 1.25f
-            c.drawText(d.small.toString(), cx, smallY, small)
+            c.drawTextT(d.small.toString(), cx, smallY, small)
             // the White Days: a thin line under the pair of numbers
             if (d.whiteDay) { val uy = smallY + dp(3.5f); c.drawLine(cx - dp(6f), uy, cx + dp(6f), uy, under) }
             if (d.today) {

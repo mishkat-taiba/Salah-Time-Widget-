@@ -92,6 +92,7 @@ open class SettingsActivity : Activity() {
     }
 
     private fun render() {
+        ui.applyDirection()
         if (isFinishing) return
         // switching to or from Smoked Glass needs a new window, so a new screen takes this one's place (see MainActivity)
         if ((Prefs(this).theme == THEME_GLASS) != madeGlass) {
@@ -501,6 +502,16 @@ open class SettingsActivity : Activity() {
 
     private fun appearance(col: LinearLayout) {
         ui.header(col, "Appearance", backAction())
+        // each language named in itself, so it can be found whichever one is showing
+        val lc = ui.card(col)
+        ui.segRow(lc, "Language", Tr.LANGS, if (Tr.ar) 1 else 0) { v ->
+            if ((v == 1) != Tr.ar) {
+                prefs.lang = v
+                SalahWidgetProvider.refreshAll(this)
+                Alerts.schedule(applicationContext)
+                render()
+            }
+        }
         ui.section(col, "Theme")
         val c = ui.card(col)
         APP_THEME_ORDER.forEach { i -> ui.choiceRow(c, THEME_NAMES[i], prefs.theme == i) { prefs.theme = i; render() } }

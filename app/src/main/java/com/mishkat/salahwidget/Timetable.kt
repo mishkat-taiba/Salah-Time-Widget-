@@ -68,14 +68,14 @@ object Timetable {
         val line = Paint().apply { color = Color.rgb(220, 216, 206); strokeWidth = 0.6f }
 
         val first = LocalDate.of(year, month, 1)
-        c.drawText("Prayer times · " + first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)) + " · " + prefs.place, 40f, 52f, title)
+        c.drawTextT("Prayer times · " + first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)) + " · " + prefs.place, 40f, 52f, title)
         val method = "Fajr: ${prefs.fajrAuth.label} · Asr: ${if (prefs.hanafiAsr) "Hanafi" else "Standard"} · Isha: ${prefs.ishaLabel()}"
-        c.drawText(method, 40f, 70f, sub)
+        c.drawTextT(method, 40f, 70f, sub)
 
         val cols = listOf("Date", "Hijri", "Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha")
         val x = listOf(40f, 110f, 250f, 300f, 350f, 400f, 450f, 505f)
         var y = 100f
-        cols.forEachIndexed { i, s -> c.drawText(s, x[i], y, head) }
+        cols.forEachIndexed { i, s -> c.drawTextT(s, x[i], y, head) }
         y += 8f
         c.drawLine(40f, y, 555f, y, line)
         val today = LocalDate.now(Zones.current)
@@ -92,11 +92,11 @@ object Timetable {
                 Fmt.time(context, t[0].at), Fmt.time(context, t[1].at), Fmt.time(context, t[3].at),
                 Fmt.time(context, t[4].at), Fmt.time(context, t[5].at), Fmt.time(context, t[6].at)
             )
-            cells.forEachIndexed { i, s -> c.drawText(s, x[i], y, body) }
+            cells.forEachIndexed { i, s -> c.drawTextT(s, x[i], y, body) }
             y += 7f
             c.drawLine(40f, y, 555f, y, line)
         }
-        c.drawText("Calculated on the phone. Fridays shaded.", 40f, 815f, sub)
+        c.drawTextT("Calculated on the phone. Fridays shaded.", 40f, 815f, sub)
         doc.finishPage(page)
         doc.writeTo(out)
         doc.close()

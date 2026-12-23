@@ -176,7 +176,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             val label = if (horizon) m.name else m.name + " " + Fmt.time(ctx, m.at)
             val time2 = Fmt.time(ctx, m.at)
             txt.color = if (past) p.text else p.muted
-            val tw = if (horizon) maxOf(txt.measureText(label), txt.measureText(time2)) else txt.measureText(label)
+            val tw = if (horizon) maxOf(txt.measureTextT(label), txt.measureTextT(time2)) else txt.measureTextT(label)
             val cosA = cos(Math.toRadians(a)); val sinA = sin(Math.toRadians(a))
             val (x, y) = pt(a)
             val (ax, ay) = pt(a, r + 20 * d)
@@ -195,8 +195,8 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             if (now in sunrise..sunset && abs(lx + tw / 2 - sx) < tw / 2 + 18 * d && abs(ly - half - sy) < 20 * d)
                 ly = if (sinA >= 0) sy - 22 * d else sy + 30 * d
             lx = lx.coerceIn(2 * d, w - tw - 2 * d)
-            c.drawText(label, lx, ly, txt)
-            if (horizon) c.drawText(time2, lx, ly + txt.textSize * 1.2f, txt)
+            c.drawTextT(label, lx, ly, txt)
+            if (horizon) c.drawTextT(time2, lx, ly + txt.textSize * 1.2f, txt)
         }
 
         // next prayer and countdown in the lower half
@@ -205,10 +205,10 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
             txt.textAlign = Paint.Align.CENTER
             fun pair(label: String, mins: Long, labelY: Float, valueY: Float) {
                 txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f; txt.isFakeBoldText = false
-                c.drawText(label, cx, labelY, txt)
+                c.drawTextT(label, cx, labelY, txt)
                 txt.letterSpacing = 0f
                 txt.color = p.text; txt.textSize = 24 * d * fs; txt.isFakeBoldText = true
-                c.drawText("${mins / 60}h ${mins % 60}m", cx, valueY, txt)
+                c.drawTextT("${mins / 60}h ${mins % 60}m", cx, valueY, txt)
             }
             pair("DAYLIGHT", (sunset - sunrise) / 60_000, cy - 40 * d * fs, cy - 12 * d * fs)
             pair("NIGHT", (maxOf(nightEnd, sunset) - sunset) / 60_000, cy + 22 * d * fs, cy + 50 * d * fs)
@@ -216,12 +216,12 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         } else if (nextAt > now) {
             txt.textAlign = Paint.Align.CENTER
             txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
-            c.drawText("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
+            c.drawTextT("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
             txt.letterSpacing = 0f
             txt.color = p.text; txt.textSize = 28 * d * fs; txt.isFakeBoldText = true
             val left = (nextAt - now) / 1000
             val cd = if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d".format(left / 60, left % 60)
-            c.drawText(cd, cx, cy + 22 * d * fs + 33 * d * fs, txt)
+            c.drawTextT(cd, cx, cy + 22 * d * fs + 33 * d * fs, txt)
             txt.isFakeBoldText = false; txt.textAlign = Paint.Align.LEFT
         }
     }
@@ -260,8 +260,8 @@ class SunArc(context: Context, private val p: Palette, private val ctx: Context,
         if (now > rise) { line.color = p.accent; line.strokeWidth = 4 * d; c.drawArc(oval, 180f, (180 - nowA).toFloat(), false, line) }
         if (now in rise..set) { val (sx, sy) = pt(nowA); fill.color = p.accent; c.drawCircle(sx, sy, 9 * d, fill) }
         txt.textSize = 12 * d * fs; txt.color = p.muted; txt.textAlign = Paint.Align.CENTER
-        c.drawText("Sunrise " + Fmt.time(ctx, rise), cx - r, h - 4 * d, txt)
-        c.drawText("Sunset " + Fmt.time(ctx, set), cx + r, h - 4 * d, txt)
+        c.drawTextT("Sunrise " + Fmt.time(ctx, rise), cx - r, h - 4 * d, txt)
+        c.drawTextT("Sunset " + Fmt.time(ctx, set), cx + r, h - 4 * d, txt)
         txt.textAlign = Paint.Align.LEFT
     }
 }

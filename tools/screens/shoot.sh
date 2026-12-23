@@ -26,7 +26,7 @@ run() { # condition size(unused) density fontscale theme
   adb shell settings put system font_scale "$4"
   adb shell am force-stop $PKG; sleep 1
   for s in 1 2 3; do
-    adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme "$5" --ei qa_setup $s >/dev/null; sleep 2
+    adb shell am start -W -n $PKG/.MainActivity --ez qa true --ei qa_theme "$5" --ei qa_setup $s --ei qa_lang "${LANG_ID:-0}" >/dev/null; sleep 2
     adb exec-out screencap -p > "$OUT/$COND/setup$s.png"
     adb shell am force-stop $PKG
   done
@@ -57,7 +57,8 @@ run() { # condition size(unused) density fontscale theme
     k=$((k + 1))
   done
   # Every widget in every theme, to check each matches its theme; and the app's main pages in each theme (not Clear)
-  for t in 0 1 2 3 4 5 6 7 8 9; do
+  [ "${SKIP_THEMES:-0}" = 1 ] && THEMES="" || THEMES="0 1 2 3 4 5 6 7 8 9"
+  for t in $THEMES; do
     k=0
     for kind in full two one ring hijri month dua; do
       adb shell am force-stop $PKG
@@ -86,6 +87,9 @@ run() { # condition size(unused) density fontscale theme
 # The device is 1080 px wide: density sets the width in dp (440: 393 dp, 480: 360 dp, 270: 640 dp unfolded)
 # Routine builds: the main phone size only. "[all screens]" in the commit message: every condition.
 run phone - 440 1.0 0
+# The same screens in Arabic, right to left (the language stays set once chosen)
+LANG_ID=1 SKIP_THEMES=1 run arabic - 440 1.0 0
+LANG_ID=0
 if [ "${ALL_SCREENS:-false}" = "true" ]; then
   run small - 480 1.0 0
   run bigfont - 440 1.3 0

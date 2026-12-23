@@ -101,7 +101,7 @@ object OtherWidgets {
         // Over an hour: hours and minutes, redrawn each minute. Under an hour: minutes and seconds, ticking.
         if (left >= 3_600_000L) {
             val mins = left / 60_000
-            v.setTextViewText(R.id.ring_text, "%d:%02d".format(mins / 60, mins % 60))
+            v.setTextViewTextT(R.id.ring_text, "%d:%02d".format(mins / 60, mins % 60))
             v.setViewVisibility(R.id.ring_text, View.VISIBLE)
             v.setViewVisibility(R.id.ring_chrono, View.GONE)
             v.setChronometer(R.id.ring_chrono, 0, null, false)
@@ -111,7 +111,7 @@ object OtherWidgets {
             v.setViewVisibility(R.id.ring_chrono, View.VISIBLE)
             v.setViewVisibility(R.id.ring_text, View.GONE)
         }
-        v.setTextViewText(R.id.ring_name, sp.name)
+        v.setTextViewTextT(R.id.ring_name, sp.name)
         size(v, R.id.ring_text, 0.26f * ringDp); size(v, R.id.ring_chrono, 0.23f * ringDp); size(v, R.id.ring_name, 0.16f * side)
         v.setViewPadding(R.id.ring_name, 0, (0.05f * side * b.density).toInt(), 0, 0)
         for (t in intArrayOf(R.id.ring_text, R.id.ring_chrono, R.id.ring_name)) v.setTextColor(t, b.ink.ink)
@@ -129,16 +129,16 @@ object OtherWidgets {
         val side = square(b)
         val h = PrayerCalc.hijriNow(System.currentTimeMillis(), prefs)
         if (prefs.hijriArabic) {
-            v.setTextViewText(R.id.h_month, Arabic.MONTHS[h.second])
-            v.setTextViewText(R.id.h_day, Arabic.digits(h.first))
-            v.setTextViewText(R.id.h_year, Arabic.digits(h.third))
+            v.setTextViewTextT(R.id.h_month, Arabic.MONTHS[h.second])
+            v.setTextViewTextT(R.id.h_day, Arabic.digits(h.first))
+            v.setTextViewTextT(R.id.h_year, Arabic.digits(h.third))
             // Arabic lines are much taller than Latin ones at the same size, so the three lines are set smaller to fit the box, year included
             size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.29f * side); size(v, R.id.h_year, 0.13f * side)
         } else {
             size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.40f * side); size(v, R.id.h_year, 0.15f * side)
-            v.setTextViewText(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
-            v.setTextViewText(R.id.h_day, h.first.toString())
-            v.setTextViewText(R.id.h_year, h.third.toString())
+            v.setTextViewTextT(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
+            v.setTextViewTextT(R.id.h_day, h.first.toString())
+            v.setTextViewTextT(R.id.h_year, h.third.toString())
         }
         v.setTextColor(R.id.h_month, b.ink.fill)
         v.setTextColor(R.id.h_day, b.ink.ink)
@@ -168,9 +168,9 @@ object OtherWidgets {
             val start = d0.toEpochDay()
             days = (start until start + d0.lengthOfMonth()).toList()
             cells = days.map { ed -> Renderer.DayCell(LocalDate.ofEpochDay(ed).dayOfMonth, PrayerCalc.hijri(ed, prefs).first, occasion(ed), white(ed), ed == today) }
-            v.setTextViewText(R.id.m_title, d0.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)))
+            v.setTextViewTextT(R.id.m_title, d0.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)))
             val a = PrayerCalc.hijri(days.first(), prefs); val z = PrayerCalc.hijri(days.last(), prefs)
-            v.setTextViewText(R.id.m_sub, if (a.second == z.second) "${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
+            v.setTextViewTextT(R.id.m_sub, if (a.second == z.second) "${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
                 else if (a.third == z.third) "${PrayerCalc.HIJRI_MONTHS[a.second]} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}"
                 else "${PrayerCalc.HIJRI_MONTHS[a.second]} ${a.third} – ${PrayerCalc.HIJRI_MONTHS[z.second]} ${z.third}")
         } else {
@@ -182,9 +182,9 @@ object OtherWidgets {
             val len = if (PrayerCalc.hijri(start + 29, prefs).first == 1) 29 else 30
             days = (start until start + len).toList()
             cells = days.map { ed -> Renderer.DayCell(PrayerCalc.hijri(ed, prefs).first, LocalDate.ofEpochDay(ed).dayOfMonth, occasion(ed), white(ed), ed == hijriToday) }
-            v.setTextViewText(R.id.m_title, "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
+            v.setTextViewTextT(R.id.m_title, "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
             val a = LocalDate.ofEpochDay(days.first()); val z = LocalDate.ofEpochDay(days.last())
-            v.setTextViewText(R.id.m_sub, if (a.month == z.month) z.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+            v.setTextViewTextT(R.id.m_sub, if (a.month == z.month) z.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
                 else if (a.year == z.year) "${a.format(fm)} – ${z.format(fm)} ${z.year}"
                 else "${a.format(fm)} ${a.year} – ${z.format(fm)} ${z.year}")
         }
@@ -215,7 +215,7 @@ object OtherWidgets {
         if (step != 0) v.setOnClickPendingIntent(R.id.m_title, stepBy(0))
         v.setOnClickPendingIntent(R.id.m_seg_h, pick(false))
         // on a narrow widget the switch takes less room, so the month's name stays whole
-        v.setTextViewText(R.id.m_seg_g, if (b.wDp < 340) "Greg." else "Gregorian")
+        v.setTextViewTextT(R.id.m_seg_g, if (b.wDp < 340) "Greg." else "Gregorian")
         v.setOnClickPendingIntent(R.id.m_seg_g, pick(true))
         // header: one line of 17sp with the 24dp switch, the sub line, and the gap above the grid
         // Grid Notes: the content keeps clear of the red margin line
@@ -245,7 +245,7 @@ object OtherWidgets {
         val v = b.v
         val t = DailyDua.today(context)
         v.setTextColor(R.id.d_head, b.ink.fill)
-        v.setTextViewText(R.id.d_tag, t.label)
+        v.setTextViewTextT(R.id.d_tag, t.label)
         v.setTextColor(R.id.d_tag, b.ink.inkSoft)
         val openIntent = Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "today")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -268,8 +268,8 @@ object OtherWidgets {
         } else {
             v.setViewVisibility(R.id.d_list, View.GONE)
             v.setViewVisibility(R.id.d_static, View.VISIBLE)
-            v.setTextViewText(R.id.s_ar, t.dua.ar); v.setTextViewText(R.id.s_tr, t.dua.tr)
-            v.setTextViewText(R.id.s_en, t.dua.en); v.setTextViewText(R.id.s_src, t.dua.src)
+            v.setTextViewTextT(R.id.s_ar, t.dua.ar); v.setTextViewTextT(R.id.s_tr, t.dua.tr)
+            v.setTextViewTextT(R.id.s_en, t.dua.en); v.setTextViewTextT(R.id.s_src, t.dua.src)
             for (tv in listOf(R.id.s_ar, R.id.s_en)) v.setTextColor(tv, b.ink.ink)
             for (tv in listOf(R.id.s_tr, R.id.s_src)) v.setTextColor(tv, b.ink.inkSoft)
         }
@@ -291,8 +291,8 @@ class DuaListService : android.widget.RemoteViewsService() {
             val d = dua ?: DailyDua.today(context).dua
             val v = RemoteViews(context.packageName, intent.getIntExtra("layout", R.layout.widget_dua_item))
             val ink = intent.getIntExtra("ink", 0xFFFFFFFF.toInt()); val soft = intent.getIntExtra("soft", 0xB3FFFFFF.toInt())
-            v.setTextViewText(R.id.i_ar, d.ar); v.setTextViewText(R.id.i_tr, d.tr)
-            v.setTextViewText(R.id.i_en, d.en); v.setTextViewText(R.id.i_src, d.src)
+            v.setTextViewTextT(R.id.i_ar, d.ar); v.setTextViewTextT(R.id.i_tr, d.tr)
+            v.setTextViewTextT(R.id.i_en, d.en); v.setTextViewTextT(R.id.i_src, d.src)
             v.setTextColor(R.id.i_ar, ink); v.setTextColor(R.id.i_en, ink)
             v.setTextColor(R.id.i_tr, soft); v.setTextColor(R.id.i_src, soft)
             v.setOnClickFillInIntent(R.id.i_root, Intent())

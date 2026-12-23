@@ -96,6 +96,7 @@ object SunnahText {
 
     /** One line: the sunnah of this prayer, for the Prepare screen and the adhan notification. */
     fun line(key: String, jumuah: Boolean, madhhab: Int): String {
+        if (Tr.ar) return lineAr(key, jumuah, madhhab)
         if (jumuah) return when (madhhab) {
             MADHHAB_HANAFI -> "4 before, 4 after (then 2 more)"
             2 -> "Recommended before and after, no fixed number"
@@ -114,6 +115,25 @@ object SunnahText {
             if (key == "isha") ", then Witr" else ""
     }
 
+    private fun lineAr(key: String, jumuah: Boolean, madhhab: Int): String {
+        if (jumuah) return when (madhhab) {
+            MADHHAB_HANAFI -> "4 قبلها و4 بعدها (ثم 2)"
+            2 -> "مستحبة قبلها وبعدها دون عدد محدد"
+            3 -> "لا شيء مؤكد قبلها؛ ومن 2 إلى 6 بعدها"
+            else -> "2 أو 4 قبلها، و2 أو 4 بعدها"
+        }
+        val row = prayers(madhhab).firstOrNull { it.key == key } ?: return ""
+        fun part(r: Rakaat, w: String): String? = when {
+            r.confirmed.isNotEmpty() && r.extra.isNotEmpty() -> "${r.confirmed} $w (و${r.extra} مستحبة)"
+            r.confirmed.isNotEmpty() -> "${r.confirmed} $w"
+            r.extra == "+" -> "مستحبة $w"
+            r.extra.isNotEmpty() -> "${r.extra} $w، مستحبة"
+            else -> null
+        }
+        return listOfNotNull(part(row.before, "قبلها"), part(row.after, "بعدها")).joinToString("، ") +
+            if (key == "isha") "، ثم الوتر" else ""
+    }
+
     const val PRAYERS_KEY = "Gold: confirmed sunnah (muʾakkada). With +: recommended."
 
     /** How each school differs, one line each; the chosen school's own line is left out. */
@@ -129,7 +149,8 @@ object SunnahText {
         2 -> "A confirmed sunnah: 1 rakʿa after an even pair (shafʿ). From after Isha until Fajr."
         else -> "A confirmed sunnah. 1 to 11 rakʿas, an odd number; 3 is the usual least. From after Isha until Fajr."
     }
-    fun duha(madhhab: Int) = "Recommended. 2 to " + (if (madhhab == MADHHAB_HANAFI) "12" else "8") +
+    fun duha(madhhab: Int) = if (Tr.ar) "مستحبة. من 2 إلى " + (if (madhhab == MADHHAB_HANAFI) "12" else "8") +
+        " ركعات، من ارتفاع الشمس قيد رمح إلى قُبيل الزوال. وأفضلها حين يشتد الحر." else "Recommended. 2 to " + (if (madhhab == MADHHAB_HANAFI) "12" else "8") +
         " rakʿas, from when the sun has risen a spear's length until shortly before its zenith. Best when the day has grown hot."
     const val DUHA_SRC = "Ṣaḥīḥ Muslim 720, 748"
     const val TAHAJJUD = "Recommended, at night after sleeping. Best in the last third of the night. Usually prayed two by two, ending with Witr."

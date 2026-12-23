@@ -148,8 +148,14 @@ class Ui(val a: Activity) {
     private val frosted get() = android.os.Build.VERSION.SDK_INT >= 31 && glass &&
         (a.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).isCrossWindowBlurEnabled
 
+    /** Right to left in Arabic: rows, cards and pages mirror. */
+    fun applyDirection() {
+        a.window.decorView.layoutDirection = if (Tr.ar) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+    }
+
     fun applyWindow() {
         val w = a.window
+        applyDirection()
         w.decorView // made first: making it later would put the bars' contrast scrim back
         if (glass) {
             // Smoked Glass: the home-screen wallpaper behind the app, frosted where the phone allows it
@@ -194,7 +200,7 @@ class Ui(val a: Activity) {
     fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
     fun text(s: CharSequence, size: Float = Tok.BODY, color: Int = p.text, medium: Boolean = false, lines: Int = 1) = TextView(a).apply {
-        text = s; textSize = size; setTextColor(color); includeFontPadding = false
+        text = Tr.t(s); textSize = size; setTextColor(color); includeFontPadding = false
         typeface = if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         maxLines = lines; ellipsize = TextUtils.TruncateAt.END
     }
@@ -304,7 +310,7 @@ class Ui(val a: Activity) {
     /** Width a line of text needs, in px, at the person's text size. */
     fun measure(s: String, sp: Float): Float = android.graphics.Paint().apply {
         textSize = sp * a.resources.displayMetrics.density * a.resources.configuration.fontScale
-    }.measureText(s)
+    }.measureTextT(s)
 
     /** Room for content inside a card row. */
     val rowRoom: Int get() = a.resources.displayMetrics.widthPixels - px(2 * (Tok.EDGE + Tok.PAD))

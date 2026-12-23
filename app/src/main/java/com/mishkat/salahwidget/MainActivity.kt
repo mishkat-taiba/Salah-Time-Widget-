@@ -90,6 +90,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (i != null && i.hasExtra("qa")) {
             val pf = Prefs(this)
             i.getIntExtra("qa_theme", -1).takeIf { it >= 0 }?.let { pf.theme = it }
+            i.getIntExtra("qa_lang", -2).takeIf { it >= -1 }?.let { pf.lang = it }
             when (val st = i.getIntExtra("qa_setup", 0)) { 0 -> { pf.setupDone = true; setupStep = 0 } else -> setupStep = st }
             sub = i.getStringExtra("qa_sub")
             i.getStringExtra("qa_settings")?.let { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", it)) }
@@ -137,6 +138,7 @@ class MainActivity : Activity(), SensorEventListener {
     // ---------------------------------------------------------------- frame
 
     private fun render() {
+        ui.applyDirection()
         if (isFinishing) return
         // Switching to or from Smoked Glass needs a new window. recreate() keeps the old one, which is solid: nothing
         // clears it behind the see-through page, and old frames pile up. So a new screen takes this one's place.
@@ -332,8 +334,9 @@ class MainActivity : Activity(), SensorEventListener {
             c.addView(row, ui.lp().apply { bottomMargin = ui.px(10) })
         }
         if (d.ar.isNotEmpty()) c.addView(arabic(d.ar), ui.lp().apply { bottomMargin = ui.px(10) })
-        if (d.tr.isNotEmpty()) c.addView(long(d.tr, Tok.LABEL, ui.p.muted), ui.lp().apply { bottomMargin = ui.px(8) })
-        c.addView(long(d.en, Tok.BODY, ui.p.text), ui.lp().apply { bottomMargin = ui.px(8) })
+        // in Arabic the duʿāʾ speaks for itself: no transliteration or English meaning
+        if (!Tr.ar && d.tr.isNotEmpty()) c.addView(long(d.tr, Tok.LABEL, ui.p.muted), ui.lp().apply { bottomMargin = ui.px(8) })
+        if (!Tr.ar) c.addView(long(d.en, Tok.BODY, ui.p.text), ui.lp().apply { bottomMargin = ui.px(8) })
         c.addView(long(d.src, Tok.CAPTION, ui.p.muted), ui.lp())
     }
 
@@ -733,7 +736,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (pill != null && !beside) block.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(8) })
 
         val week = ui.horizontal().apply { setPadding(0, ui.px(10), 0, ui.px(4)) }
-        for (w in listOf("S", "M", "T", "W", "T", "F", "S"))
+        for (w in Tr.weekLetters())
             week.addView(ui.text(w, Tok.CAPTION, ui.p.muted).apply { gravity = Gravity.CENTER }, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         block.addView(week, ui.lp())
 
@@ -1040,8 +1043,8 @@ class MainActivity : Activity(), SensorEventListener {
     /** Compass accuracy as Android reports it (High, Medium, Low, Unreliable), with the error in degrees when known. */
     private fun showAccuracy() {
         if (interference) {
-            accuracyText?.text = "Qibla direction may not be accurate"
-            accuracyHint?.text = "There may be magnetic interference nearby. For a more accurate result, move away from metal and electronics, then try again."
+            accuracyText?.text = Tr.t("Qibla direction may not be accurate")
+            accuracyHint?.text = Tr.t("There may be magnetic interference nearby. For a more accurate result, move away from metal and electronics, then try again.")
             accuracyDot?.background = ui.oval(0xFFE08A6B.toInt())
             return
         }
@@ -1052,8 +1055,8 @@ class MainActivity : Activity(), SensorEventListener {
             SensorManager.SENSOR_STATUS_UNRELIABLE -> "Unreliable" to 0xFFE06A5C.toInt()
             else -> return
         }
-        accuracyText?.text = "Compass accuracy: $word" + (errDeg?.let { " · \u00B1$it\u00B0" } ?: "")
-        accuracyHint?.text = HINT_FLAT
+        accuracyText?.text = Tr.t("Compass accuracy: $word" + (errDeg?.let { " · \u00B1$it\u00B0" } ?: ""))
+        accuracyHint?.text = Tr.t(HINT_FLAT)
         accuracyDot?.background = ui.oval(colour)
     }
     private var level = -2
@@ -1222,10 +1225,10 @@ class QiblaView(context: Context, private val p: Palette, private val bearing: F
         // instruction
         paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER
         paint.color = p.muted; paint.textSize = 13 * d * fs; paint.letterSpacing = 0.06f
-        c.drawText(if (!started) "QIBLA" else if (facing) "FACING THE QIBLA" else if (turn > 0) "TURN RIGHT" else "TURN LEFT", cx, 18 * d * fs, paint)
+        c.drawTextT(if (!started) "QIBLA" else if (facing) "FACING THE QIBLA" else if (turn > 0) "TURN RIGHT" else "TURN LEFT", cx, 18 * d * fs, paint)
         paint.letterSpacing = 0f
         paint.color = p.accent; paint.textSize = 44 * d * fs; paint.isFakeBoldText = true
-        c.drawText(if (!started) "${bearing.roundToInt()}\u00B0" else if (facing) "\u2713" else "${kotlin.math.abs(turn).roundToInt()}\u00B0", cx, 66 * d * fs, paint)
+        c.drawTextT(if (!started) "${bearing.roundToInt()}\u00B0" else if (facing) "\u2713" else "${kotlin.math.abs(turn).roundToInt()}\u00B0", cx, 66 * d * fs, paint)
         paint.isFakeBoldText = false
 
         // dial face
@@ -1244,7 +1247,7 @@ class QiblaView(context: Context, private val p: Palette, private val bearing: F
         for ((i, l) in listOf("N", "E", "S", "W").withIndex()) {
             c.save(); c.rotate(i * 90f, cx, cy)
             paint.color = if (i == 0) p.accent else p.muted
-            c.drawText(l, cx, cy - r + 36 * d, paint)
+            c.drawTextT(l, cx, cy - r + 36 * d, paint)
             c.restore()
         }
         paint.isFakeBoldText = false

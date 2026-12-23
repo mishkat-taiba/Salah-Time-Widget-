@@ -83,6 +83,12 @@ val ADHAN_RAW = listOf("", "adhan_makkah", "adhan_madinah", "adhan_aqsa")
 
 class Prefs(context: Context, private val widgetId: Int = 0) {
     private val p: SharedPreferences = context.getSharedPreferences("salah", Context.MODE_PRIVATE)
+    init { Tr.attach(context) }
+
+    /** The app's language: 0 English, 1 Arabic, -1 the phone's. */
+    var lang: Int
+        get() = p.getInt("lang", -1)
+        set(v) = p.edit().putInt("lang", v).apply()
 
     /**
      * Widget settings belong to each widget. With a widget id, a setting is read from that widget's own key

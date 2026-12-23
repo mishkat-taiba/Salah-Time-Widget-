@@ -115,7 +115,7 @@ class PlacePicker(private val a: Activity, private val ui: Ui, private val onPic
         }.start()
     }
 
-    private fun show(s: String) { status.text = s; status.visibility = android.view.View.VISIBLE }
+    private fun show(s: String) { status.text = Tr.s(s); status.visibility = android.view.View.VISIBLE }
 }
 
 /** Phone location: last known position, the city name for it, and travel mode. */

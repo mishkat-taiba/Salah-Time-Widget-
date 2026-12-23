@@ -233,27 +233,27 @@ class QiblaMapView(context: Context, private val p: Palette, private val onClose
         val box = RectF(dp(14f), bot - boxH, w - dp(14f), bot)
         paint.style = Paint.Style.FILL; paint.color = panel
         c.drawRoundRect(box, dp(16f), dp(16f), paint)
-        c.drawText(title, box.left + dp(16f), box.top + dp(14f) + tp.textSize * 0.9f, tp)
+        c.drawTextT(title, box.left + dp(16f), box.top + dp(14f) + tp.textSize * 0.9f, tp)
         var y = box.top + dp(20f) + tp.textSize + sp.textSize
-        for (l in lines) { c.drawText(l, box.left + dp(16f), y, sp); y += sp.textSize * 1.3f }
+        for (l in lines) { c.drawTextT(l, box.left + dp(16f), y, sp); y += sp.textSize * 1.3f }
     }
 
     /** OpenStreetMap's credit, bottom right, always shown; it opens their copyright page. */
     private fun credit(c: Canvas, w: Float, h: Float) {
         val cp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(11f) * fs; color = p.text; textAlign = Paint.Align.RIGHT }
-        val tw = cp.measureText(MapTiles.CREDIT)
+        val tw = cp.measureTextT(MapTiles.CREDIT)
         val y = h - dp(40f)
         creditRect.set(w - dp(14f) - tw - dp(12f), y - dp(6f), w - dp(8f), y + cp.textSize + dp(6f))
         paint.style = Paint.Style.FILL; paint.color = panel
         c.drawRoundRect(creditRect, dp(6f), dp(6f), paint)
-        c.drawText(MapTiles.CREDIT, w - dp(20f), y + cp.textSize * 0.85f, cp)
+        c.drawTextT(MapTiles.CREDIT, w - dp(20f), y + cp.textSize * 0.85f, cp)
     }
 
     private fun wrapText(s: String, p: Paint, room: Float): List<String> {
         val out = ArrayList<String>(); var cur = ""
         for (word in s.split(" ")) {
             val t = if (cur.isEmpty()) word else "$cur $word"
-            if (p.measureText(t) <= room || cur.isEmpty()) cur = t else { out += cur; cur = word }
+            if (p.measureTextT(t) <= room || cur.isEmpty()) cur = t else { out += cur; cur = word }
         }
         if (cur.isNotEmpty()) out += cur
         return out
