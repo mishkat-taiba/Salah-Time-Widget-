@@ -150,7 +150,7 @@ internal object ArText {
         m["Follows you to a new city. Needs location set to Allow all the time"] = "يتبعك إلى مدينة جديدة. يتطلب السماح بالموقع طوال الوقت"
         m["Next"] = "التالي"
         m["Calculation"] = "طريقة الحساب"
-        m["Step 2 of 3. You can change each part later in Settings."] = "الخطوة ٢ من ٣. يمكنك تغيير كل جزء لاحقًا من الإعدادات."
+        m["Step 2 of 3. You can change each part later in Settings."] = "الخطوة 2 من 3. يمكنك تغيير كل جزء لاحقًا من الإعدادات."
         m["Umm al-Qura (official)"] = "أم القرى (الرسمي)"
         m["Asr Standard · Isha 90 min after Maghrib"] = "العصر بالمثل · العشاء بعد المغرب بـ٩٠ دقيقة"
         m["Hanafi"] = "حنفي"
@@ -158,7 +158,7 @@ internal object ArText {
         m["Shafi'i, Maliki, Hanbali"] = "الشافعي والمالكي والحنبلي"
         m["Asr at equal shadow · Isha at the red twilight"] = "العصر بالمثل · العشاء بعد الشفق الأحمر"
         m["Notifications"] = "التنبيهات"
-        m["Step 3 of 3. A short tone at each adhan. Off unless you turn it on."] = "الخطوة ٣ من ٣. نغمة قصيرة عند كل أذان. متوقفة ما لم تشغّلها."
+        m["Step 3 of 3. A short tone at each adhan. Off unless you turn it on."] = "الخطوة 3 من 3. نغمة قصيرة عند كل أذان. متوقفة ما لم تشغّلها."
         m["Notify at each adhan"] = "التنبيه عند كل أذان"
         m["Done"] = "تم"
         m["Couldn't find your location. Check that location is on."] = "تعذّر تحديد موقعك. تأكد من تشغيل الموقع."
@@ -493,7 +493,7 @@ internal object ArText {
         m["\u00A9 OpenStreetMap contributors, via the Overpass API (ODbL)."] = "\u00A9 مساهمو OpenStreetMap، عبر Overpass API (ODbL)."
         m["Sunnah texts"] = "نصوص السنن"
         m["Qur'anic verses and hadith with their references, shown on each page."] = "آيات القرآن والأحاديث مع مصادرها، مبيّنة في كل صفحة."
-        m["Published by"] = "النشر"
+        m["Published by"] = "الناشر"
         m["Off. Nothing will sound or appear."] = "متوقف. لن يصدر صوت ولن يظهر شيء."
         m["At each adhan"] = "عند كل أذان"
         m["Each prayer"] = "كل صلاة"
@@ -643,21 +643,39 @@ internal object ArText {
         m["2 or 4 before, 2 or 4 after"] = "٢ أو ٤ قبلها، و٢ أو ٤ بعدها"
         m["Language"] = "اللغة"
         m["Sunrise in"] = "الشروق بعد"
+        m["Before and after each prayer"] = "قبل كل صلاة وبعدها"
+        m["Ḍuḥā"] = "الضحى"
     }
-    val EXACT: HashMap<String, String> = HashMap<String, String>(1200).also { m -> p0(m); p1(m); p2(m); p3(m); p4(m); p5(m); p6(m) }
+    private fun p7(m: HashMap<String, String>) {
+        m["Asr at twice the shadow"] = "العصر عند مصير الظل مثلين"
+        m["Asr at equal shadow"] = "العصر عند مصير الظل مثله"
+        m["white Shafaq"] = "الشفق الأبيض"
+        m["red Shafaq"] = "الشفق الأحمر"
+        m["white twilight"] = "الشفق الأبيض"
+        m["red twilight"] = "الشفق الأحمر"
+        m["Isha at the white twilight"] = "العشاء بمغيب الشفق الأبيض"
+        m["Isha at the red twilight"] = "العشاء بمغيب الشفق الأحمر"
+    }
+    val EXACT: HashMap<String, String> = HashMap<String, String>(1200).also { m -> p0(m); p1(m); p2(m); p3(m); p4(m); p5(m); p6(m); p7(m) }
     /** Words and phrases replaced inside longer text (sources, dates, times), longest first. */
     val FRAGMENTS: List<Pair<String, String>> = listOf(
+        "When the adhan for Isha is called. Isha itself begins at the Shafaq. Times are for today in" to "وقت أذان العشاء. ويدخل وقت العشاء نفسه بمغيب الشفق. الأوقات لليوم في",
+        "min after Maghrib. Maghrib's own time ends earlier" to "د بعد المغرب. وينتهي وقت المغرب قبل ذلك",
+        "When true dawn starts. Times are for today in" to "بداية الفجر الصادق. الأوقات لليوم في",
         "The best duʿāʾ is that of the Day of ʿArafah" to "خير الدعاء دعاء يوم عرفة",
         "from Ibn Masʿūd, Muṣannaf Ibn Abī Shaybah" to "عن ابن مسعود، مصنف ابن أبي شيبة",
         "al-Nasāʾī, al-Sunan al-Kubrā" to "النسائي، السنن الكبرى",
         "Abundant ṣalawāt on Friday" to "الإكثار من الصلاة على النبي ﷺ يوم الجمعة",
         "Taught for Laylat al-Qadr" to "علّمه لليلة القدر",
         "The takbīr of these days" to "تكبير هذه الأيام",
+        "before any Ramadan delay" to "قبل أي تأخير في رمضان",
         "after each prayer: " to "بعد كل صلاة: ",
         "Sayyid al-Istighfār" to "سيد الاستغفار",
         "Jāmiʿ al-Tirmidhī" to "جامع الترمذي",
         "Jumada al-Akhirah" to "جمادى الآخرة",
+        "Step 1 of 3. Now:" to "الخطوة 1 من 3. الآن:",
         "Ṣaḥīḥ al-Bukhārī" to "صحيح البخاري",
+        "min before iqama" to "د قبل الإقامة",
         "Sunan Abī Dāwūd" to "سنن أبي داود",
         "Sunan Ibn Mājah" to "سنن ابن ماجه",
         "Sunan al-Nasāʾī" to "سنن النسائي",
@@ -676,10 +694,14 @@ internal object ArText {
         "Dhul Qa'dah" to "ذو القعدة",
         "Dhul Hijjah" to "ذو الحجة",
         "Recommended" to "مستحب",
+        "Same as app" to "مثل التطبيق",
         "al-Bayhaqī" to "البيهقي",
         "Al-Baqarah" to "البقرة",
         "Al-Anbiyāʾ" to "الأنبياء",
         "Last third" to "الثلث الأخير",
+        "from north" to "من الشمال",
+        "Feels like" to "الإحساس",
+        "Sunnah tab" to "صفحة السنن",
         "wording: " to "اللفظ: ",
         "Āl ʿImrān" to "آل عمران",
         "At-Tawbah" to "التوبة",
@@ -690,6 +712,8 @@ internal object ArText {
         "September" to "سبتمبر",
         "Jumada II" to "جمادى الآخرة",
         "Yesterday" to "أمس",
+        "Remind me" to "ذكّرني",
+        "Feedback:" to "للملاحظات:",
         "al-Ḥākim" to "الحاكم",
         "Al-Aʿrāf" to "الأعراف",
         "Al-Isrāʾ" to "الإسراء",

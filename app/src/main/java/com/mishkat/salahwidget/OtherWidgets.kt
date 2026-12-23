@@ -136,7 +136,7 @@ object OtherWidgets {
             size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.29f * side); size(v, R.id.h_year, 0.13f * side)
         } else {
             size(v, R.id.h_month, 0.15f * side); size(v, R.id.h_day, 0.40f * side); size(v, R.id.h_year, 0.15f * side)
-            v.setTextViewTextT(R.id.h_month, SHORT[h.second].uppercase(Locale.ENGLISH))
+            v.setTextViewText(R.id.h_month, if (Tr.ar) Tr.s(PrayerCalc.HIJRI_MONTHS[h.second]) else SHORT[h.second].uppercase(Locale.ENGLISH))
             v.setTextViewTextT(R.id.h_day, h.first.toString())
             v.setTextViewTextT(R.id.h_year, h.third.toString())
         }
@@ -245,6 +245,7 @@ object OtherWidgets {
         val v = b.v
         val t = DailyDua.today(context)
         v.setTextColor(R.id.d_head, b.ink.fill)
+        v.setTextViewTextT(R.id.d_head, "Today's duʿāʾ")
         v.setTextViewTextT(R.id.d_tag, t.label)
         v.setTextColor(R.id.d_tag, b.ink.inkSoft)
         val openIntent = Intent(context, MainActivity::class.java).putExtra("tab", "sunnah").putExtra("sunnah", "today")

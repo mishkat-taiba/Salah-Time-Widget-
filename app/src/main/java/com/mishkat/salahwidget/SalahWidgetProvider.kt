@@ -333,7 +333,7 @@ open class SalahWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.wx_icon, View.VISIBLE)
                 v.setImageViewBitmap(R.id.wx_icon, rTop.weatherIcon(w.code, w.day))
                 v.setTextViewTextT(R.id.wx_temp, "${w.temp.roundToInt()}°")
-                wxLines = listOf(Weather.word(w.code), "H ${w.hi.roundToInt()}°  L ${w.lo.roundToInt()}°", prefs.place)
+                wxLines = listOf(Weather.word(w.code), (if (Tr.ar) "العظمى ${w.hi.roundToInt()}°  الصغرى ${w.lo.roundToInt()}°" else "H ${w.hi.roundToInt()}°  L ${w.lo.roundToInt()}°"), prefs.place)
                 v.setViewVisibility(R.id.wx_hl, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.wx_icon, View.GONE)

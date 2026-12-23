@@ -115,7 +115,7 @@ open class SettingsActivity : Activity() {
             val p = palette(prefs.theme)
             val inkOn = if (Tone.contrast(p.accent, Color.BLACK) >= Tone.contrast(p.accent, Color.WHITE)) 0xFF111111.toInt() else Color.WHITE
             val done = TextView(this).apply {
-                text = "Done"; textSize = 16f; gravity = android.view.Gravity.CENTER; setTextColor(inkOn); includeFontPadding = false
+                text = Tr.s("Done"); textSize = 16f; gravity = android.view.Gravity.CENTER; setTextColor(inkOn); includeFontPadding = false
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 background = ui.round(p.accent, 26f); isClickable = true; isFocusable = true
                 setOnClickListener { finish() }
@@ -391,9 +391,9 @@ open class SettingsActivity : Activity() {
         // Size, font and the extra times
         if (main) {
             val c3 = ui.card(col, 8)
-            if (showsTop) ui.pairSegRow(c3, "Clock", listOf("S", "M", "L"), prefs.clockSize, "Text", listOf("S", "M", "L"), prefs.textSize) { which, v ->
+            if (showsTop) ui.pairSegRow(c3, "Clock", sizeNames(), prefs.clockSize, "Text", sizeNames(), prefs.textSize) { which, v ->
                 if (which == 0) prefs.clockSize = v else prefs.textSize = v; refreshPreview()
-            } else ui.segRow(c3, "Text", listOf("S", "M", "L"), prefs.textSize) { prefs.textSize = it; refreshPreview() }
+            } else ui.segRow(c3, "Text", sizeNames(), prefs.textSize) { prefs.textSize = it; refreshPreview() }
             ui.dropRow(c3, "Font", FONT_NAMES, prefs.font) { prefs.font = it; render() }
             if (showsTimes) {
                 val names = mapOf("sunrise" to "Sunrise", "duha" to "Duha", "maghribend" to "Shafaq", "midnight" to "Midnight", "lastthird" to "Last \u2153")
@@ -548,7 +548,7 @@ open class SettingsActivity : Activity() {
 
         ui.section(col, "About the app")
         val c = ui.card(col)
-        ui.navRow(c, "Version", v) {}
+        ui.navRow(c, "Version", v, chevron = false) {}
         ui.navRow(c, "Privacy policy") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_LINK))) } }
         ui.navRow(c, "Sources and credits") { open("credits") }
         ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo.")
@@ -580,7 +580,9 @@ open class SettingsActivity : Activity() {
         val modes = SALAH_KEYS.map { prefs.alertMode(it) }.distinct()
         ui.segRow(a, "Sound", listOf("Adhan", "Tone", "Off"), if (modes.size == 1) modes[0] else -1,
             if (modes.size == 1) null else "Set differently for some prayers") { m -> SALAH_KEYS.forEach { prefs.setAlertMode(it, m) }; render() }
-        ui.navRow(a, "Adhan voice", ADHAN_VOICES[prefs.adhanVoice.coerceIn(0, ADHAN_VOICES.size - 1)]) { open("voice") }
+        // the voice matters only where a prayer sounds the adhan: otherwise the row stays in place, dimmed and inert, so nothing moves
+        val voiceRow = ui.navRow(a, "Adhan voice", ADHAN_VOICES[prefs.adhanVoice.coerceIn(0, ADHAN_VOICES.size - 1)]) { open("voice") }
+        if (0 !in modes) { voiceRow.alpha = 0.38f; voiceRow.isEnabled = false; voiceRow.isClickable = false }
         ui.section(col, "Reminders")
         val r = ui.card(col)
         ui.stepRow(r, "Before iqama", prefs.iqamaReminder, 0, 30, " min", step = 5, zero = "Off") { prefs.iqamaReminder = it }
@@ -748,3 +750,6 @@ open class SettingsActivity : Activity() {
 const val FEEDBACK_EMAIL = "mishkat.taiba@gmail.com"
 const val PRIVACY_LINK = "https://mishkat-taiba.github.io/mawqut/privacy/"
 const val STORE_LINK = "https://play.google.com/store/apps/details?id=com.mishkat.mawqut"
+
+/** Small, medium, large: letters in English, short words in Arabic. */
+fun sizeNames(): List<String> = if (Tr.ar) listOf("صغير", "وسط", "كبير") else listOf("S", "M", "L")

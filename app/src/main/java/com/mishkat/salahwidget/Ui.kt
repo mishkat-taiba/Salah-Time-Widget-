@@ -401,14 +401,14 @@ class Ui(val a: Activity) {
     }
 
     /** Opens something: a value and a chevron on the right. */
-    fun navRow(card: LinearLayout, label: String, value: String = "", caption: String? = null, onClick: () -> Unit): View {
+    fun navRow(card: LinearLayout, label: String, value: String = "", caption: String? = null, chevron: Boolean = true, onClick: () -> Unit): View {
         val (row, left) = rowShell(label, caption)
         if (value.isNotEmpty()) {
             if (measure(label, Tok.BODY) + measure(value, Tok.BODY) + px(40) <= rowRoom) row.addView(text(value, Tok.BODY, p.muted))
             else left.addView(text(value, Tok.BODY, p.muted, lines = 3).apply { setPadding(0, px(3), 0, 0) }, 1, lp())
         }
-        row.addView(text("\u203A", 20f, p.muted).apply { setPadding(px(10), 0, 0, px(2)) })
-        row.setOnClickListener { onClick() }
+        // in Arabic the arrow points the way the page reads
+        if (chevron) { row.addView(text(if (Tr.ar) "\u2039" else "\u203A", 20f, p.muted).apply { setPadding(px(10), 0, 0, px(2)) }); row.setOnClickListener { onClick() } }
         addRow(card, row); return row
     }
 

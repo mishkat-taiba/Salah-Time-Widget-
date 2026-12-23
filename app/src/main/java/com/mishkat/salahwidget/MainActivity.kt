@@ -497,7 +497,7 @@ class MainActivity : Activity(), SensorEventListener {
             val h = PrayerCalc.hijri(ed, prefs)
             if (d == 1 || h.first == 1) ui.tableLabel(card, (if (h.first == 1) "1 " else "") + "${PrayerCalc.HIJRI_MONTHS[h.second]} ${h.third}")
             val all = PrayerCalc.allOfDay(ed, prefs).associateBy { it.key }
-            val label = "$d " + LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en)).take(2)
+            val label = "$d " + if (Tr.ar) Tr.weekLetters()[LocalDate.ofEpochDay(ed).dayOfWeek.value % 7] else LocalDate.ofEpochDay(ed).format(DateTimeFormatter.ofPattern("EEE", en)).take(2)
             ui.tableRow(card, listOf(label) + keys.map { k -> all[k]?.let { Fmt.time(this, it.at) } ?: "" }, first, Tok.LABEL, plate = ed == todayEd, pad = 4, cols = cw, centre = true)
         }
         if (scroll) ui.caption(col, "Swipe the table sideways for more times.")
@@ -825,7 +825,7 @@ class MainActivity : Activity(), SensorEventListener {
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL); letterSpacing = -0.04f })
         val side = ui.vertical().apply { setPadding(ui.px(14), 0, 0, ui.px(8)) }
         side.addView(ui.text(Weather.word(cur.optInt("weather_code")), Tok.BODY), ui.lp())
-        side.addView(ui.text("H ${num(dArr("temperature_2m_max", 0))}\u00B0 · L ${num(dArr("temperature_2m_min", 0))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
+        side.addView(ui.text((if (Tr.ar) "العظمى " else "H ") + "${num(dArr("temperature_2m_max", 0))}\u00B0 · " + (if (Tr.ar) "الصغرى " else "L ") + "${num(dArr("temperature_2m_min", 0))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(4), 0, 0) }, ui.lp())
         side.addView(ui.text("Feels like ${num(cur.optDouble("apparent_temperature"))}\u00B0", Tok.LABEL, ui.p.muted).apply { setPadding(0, ui.px(2), 0, 0) }, ui.lp())
         hero.addView(side)
         col.addView(hero, ui.lp())

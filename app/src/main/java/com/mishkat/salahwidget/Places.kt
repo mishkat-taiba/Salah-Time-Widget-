@@ -52,7 +52,7 @@ class PlacePicker(private val a: Activity, private val ui: Ui, private val onPic
 
     fun build(col: LinearLayout) {
         val field = EditText(a).apply {
-            hint = "Search for a city or town"
+            hint = Tr.s("Search for a city or town")
             textSize = Tok.BODY
             setTextColor(ui.p.text); setHintTextColor(ui.p.muted)
             background = ui.round(ui.p.card, Tok.RADIUS)

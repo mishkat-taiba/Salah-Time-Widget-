@@ -216,7 +216,7 @@ class DayDial(context: Context, private val p: Palette, private val ctx: Context
         } else if (nextAt > now) {
             txt.textAlign = Paint.Align.CENTER
             txt.color = p.muted; txt.textSize = 11 * d * fs; txt.letterSpacing = 0.06f
-            c.drawTextT("NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
+            c.drawText(if (Tr.ar) "التالي · " + Tr.s(nextName) else "NEXT · " + nextName.uppercase(), cx, cy + 22 * d * fs, txt)
             txt.letterSpacing = 0f
             txt.color = p.text; txt.textSize = 28 * d * fs; txt.isFakeBoldText = true
             val left = (nextAt - now) / 1000

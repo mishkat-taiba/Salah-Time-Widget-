@@ -1,6 +1,6 @@
 import importlib.util,json,re
 pairs=[]; frags=[]
-for n in ['t1','t2','t3','t4']:
+for n in ['t1','t2','t3','t4','t5']:
     sp=importlib.util.spec_from_file_location(n,f'{n}.py'); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     pairs+=m.T
     if hasattr(m,'F'): frags+=m.F
