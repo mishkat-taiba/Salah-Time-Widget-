@@ -12,7 +12,7 @@ adb shell settings put global auto_time_zone 0 >/dev/null 2>&1
 adb shell setprop persist.sys.timezone Asia/Riyadh >/dev/null 2>&1
 
 APP=(today:prayers: month:prayers:month prepare:prayers:prepare sunnah:sunnah: sunnah-today:sunnah:today sunnah-adhan:sunnah:adhan sunnah-prayers:sunnah:prayers sunnah-dhikr:sunnah:dhikr sunnah-salam:sunnah:salam sunnah-night:sunnah:night sunnah-jumuah:sunnah:jumuah calendar:calendar: weather:weather: compare:weather:compare qibla:qibla:)
-SET=(home location city prayer madhhab quick fajr isha finetune iqama notify voice each upcoming silent widget font calendar weather model appearance backup about)
+SET=(home location city prayer quick fajr isha finetune iqama notify voice each upcoming silent widget font calendar weather model appearance backup about)
 
 shot() { # name
   adb exec-out screencap -p > "$OUT/$COND/$1.png"

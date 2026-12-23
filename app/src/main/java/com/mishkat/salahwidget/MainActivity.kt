@@ -241,7 +241,8 @@ class MainActivity : Activity(), SensorEventListener {
             }
             "prayers" -> {
                 ui.header(col, "Sunnah prayers", back)
-                ui.subtitle(col, "Following the ${MADHHABS[m]} school")
+                // the madhhab is chosen here: it sets this table, Witr and Ḍuḥā, the adhan alert's sunnah line and the Eid takbīr
+                ui.segBar(col, MADHHABS, m) { if (it != prefs.madhhab) { prefs.madhhab = it; render() } }
                 prayerTable(col, m)
                 ui.caption(col, SunnahText.PRAYERS_KEY)
                 ui.section(col, "Other schools")

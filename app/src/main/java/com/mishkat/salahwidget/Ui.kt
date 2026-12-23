@@ -560,6 +560,20 @@ class Ui(val a: Activity) {
         addRow(card, row); return row
     }
 
+    /** A full-width segmented switch with equal segments, on its own (no label beside it). */
+    fun segBar(col: LinearLayout, options: List<String>, selected: Int, onPick: (Int) -> Unit): View {
+        val seg = horizontal().apply { background = round(p.card, 13f); setPadding(px(3), px(3), px(3), px(3)) }
+        options.forEachIndexed { i, o ->
+            seg.addView(text(o, Tok.LABEL, p.muted).apply {
+                gravity = Gravity.CENTER; maxLines = 1; minHeight = px(Tok.STEP - 6); setPadding(px(4), 0, px(4), 0)
+                setOnClickListener { paintSeg(seg, i); onPick(i) }
+            }, lp(0, px(Tok.STEP - 6), 1f))
+        }
+        paintSeg(seg, selected)
+        col.addView(seg, lp().apply { bottomMargin = px(Tok.GAP) })
+        return seg
+    }
+
     private fun paintSeg(seg: LinearLayout, sel: Int) {
         for (i in 0 until seg.childCount) {
             val t = seg.getChildAt(i) as TextView

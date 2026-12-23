@@ -217,8 +217,7 @@ open class SettingsActivity : Activity() {
     private fun prayer(col: LinearLayout) {
         ui.header(col, "Prayer times", backAction())
         val c = ui.card(col)
-        ui.navRow(c, "Madhhab", MADHHABS[prefs.madhhab], caption = "Sets Asr and the Shafaq, and the Sunnah tab") { open("madhhab") }
-        ui.navRow(c, "Quick setup", caption = "Official Umm al-Qura times, or a madhhab's, in one step") { open("quick") }
+        ui.navRow(c, "Quick setup", caption = "Asr, the Shafaq and Isha for your madhhab, and its sunnah") { open("quick") }
         ui.section(col, "Times")
         val c2 = ui.card(col)
         ui.navRow(c2, "Fajr begins", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
@@ -261,18 +260,15 @@ open class SettingsActivity : Activity() {
     private fun quick(col: LinearLayout) {
         ui.header(col, "Quick setup", backAction())
         val c = ui.card(col)
-        ui.choiceRow(c, "Umm al-Qura (official)", false, "Asr Standard · Isha 90 min after Maghrib · Ramadan delay on") {
-            prefs.hanafiAsr = false; prefs.ishaAuth = Method.UMM_AL_QURA.name; prefs.maghribEndsWhite = false; prefs.ramadanDelay = true; back()
+        MADHHABS.forEachIndexed { i, name ->
+            val hanafi = i == MADHHAB_HANAFI
+            ui.choiceRow(c, name, false, (if (hanafi) "Asr at twice the shadow · white twilight" else "Asr at equal shadow · red twilight") + " · Sunnah tab $name") {
+                prefs.madhhab = i; prefs.hanafiAsr = hanafi; prefs.maghribEndsWhite = hanafi
+                prefs.ishaAuth = if (hanafi) ISHA_WHITE else ISHA_RED; prefs.ramadanDelay = false
+                back()
+            }
         }
-        ui.choiceRow(c, "Hanafi", false, "Asr at twice the shadow · Isha at the white twilight") {
-            prefs.hanafiAsr = true; prefs.ishaAuth = ISHA_WHITE; prefs.maghribEndsWhite = true; prefs.ramadanDelay = false; prefs.madhhab = MADHHAB_HANAFI; back()
-        }
-        ui.choiceRow(c, "Shafi'i, Maliki, Hanbali", false, "Asr at equal shadow · Isha at the red twilight") {
-            prefs.hanafiAsr = false; prefs.ishaAuth = ISHA_RED; prefs.maghribEndsWhite = false; prefs.ramadanDelay = false
-            if (prefs.madhhab == MADHHAB_HANAFI) prefs.madhhab = MADHHAB_SHAFII
-            back()
-        }
-        ui.caption(col, "Fajr is not changed by these. Choose it on the Prayer times page.")
+        ui.caption(col, "Sets Asr, the Shafaq, Isha at the twilight and the Sunnah tab. Fajr, and Umm al-Qura's official times, are chosen on the Prayer times page.")
     }
 
     private fun fajr(col: LinearLayout) {
@@ -284,7 +280,7 @@ open class SettingsActivity : Activity() {
             val t = PrayerCalc.fajrWith(today, prefs, m)?.let { Fmt.time(this, it) } ?: ""
             ui.choiceRow(c, m.label, prefs.fajrAuth == m, value = t) { prefs.fajrAuth = m; back() }
         }
-        ui.caption(col, "Fajr ends at sunrise. Earlier times come from authorities that take dawn to begin when the sun is further below the horizon.")
+        ui.caption(col, "All agree that Fajr begins at true dawn, when light spreads sideways along the horizon. Authorities differ on when that light can first be seen, so their times differ. The surest way is to watch the dawn yourself on a clear horizon and pick the time that matches. Fajr ends at sunrise.")
     }
 
     private fun isha(col: LinearLayout) {
