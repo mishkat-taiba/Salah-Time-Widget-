@@ -5,6 +5,10 @@ set -u
 PKG=com.mishkat.salahwidget
 OUT=screens
 mkdir -p "$OUT"
+# No adb call may hang the run: each gets 45 s. Progress goes to the log, and whatever was shot is zipped even if the job stops.
+adb() { timeout 45 command adb "$@"; }
+finish() { mkdir -p "$OUT"; command adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null; command adb logcat -d -t 400 > "$OUT/logcat-tail.txt" 2>/dev/null; (cd "$OUT" && zip -qr ../screens.zip .); }
+trap finish EXIT
 adb install -r Mawqut.apk
 adb root >/dev/null 2>&1; sleep 2
 adb shell service call alarm 3 s16 Asia/Riyadh >/dev/null 2>&1
@@ -15,6 +19,7 @@ APP=(today:prayers: month:prayers:month prepare:prayers:prepare sunnah:sunnah: s
 SET=(home location city prayer quick fajr isha finetune iqama notify voice each upcoming silent widget font calendar weather model appearance backup about credits)
 
 shot() { # name
+  echo "$(date +%T) $COND $1"
   adb exec-out screencap -p > "$OUT/$COND/$1.png"
   adb shell input swipe 540 1800 540 500 400; sleep 1
   adb exec-out screencap -p > "$OUT/$COND/$1-2.png"
@@ -98,4 +103,3 @@ if [ "${ALL_SCREENS:-false}" = "true" ]; then
   run green - 440 1.0 2
 fi
 adb shell wm size reset; adb shell wm density reset
-cd "$OUT" && zip -qr ../screens.zip .
