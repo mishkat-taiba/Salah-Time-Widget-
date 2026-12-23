@@ -92,7 +92,6 @@ open class SettingsActivity : Activity() {
     }
 
     private fun render() {
-        ui.applyDirection()
         if (isFinishing) return
         // switching to or from Smoked Glass needs a new window, so a new screen takes this one's place (see MainActivity)
         if ((Prefs(this).theme == THEME_GLASS) != madeGlass) {

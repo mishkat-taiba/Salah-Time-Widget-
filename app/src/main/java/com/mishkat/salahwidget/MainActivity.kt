@@ -138,7 +138,6 @@ class MainActivity : Activity(), SensorEventListener {
     // ---------------------------------------------------------------- frame
 
     private fun render() {
-        ui.applyDirection()
         if (isFinishing) return
         // Switching to or from Smoked Glass needs a new window. recreate() keeps the old one, which is solid: nothing
         // clears it behind the see-through page, and old frames pile up. So a new screen takes this one's place.
