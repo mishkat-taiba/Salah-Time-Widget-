@@ -320,9 +320,10 @@ object Motifs {
         // over the weather the Kaaba comes in from the top edge, three of its sides showing, and the rings go round it
         val side = (h * 0.056f).coerceIn(12 * u, 18 * u).roundToInt().toFloat() // the half that shows; the whole is twice this
         // in the app the Kaaba comes in from the top of the screen, between the title and the settings button
-        val kaaba = clockTop || app
+        // the Kaaba only where a widget's top edge cuts it; in the app it would sit in the status bar, so the rings centre on the top edge alone
+        val kaaba = clockTop
         val cx = if (app) (w * 0.62f).roundToInt().toFloat() else if (clockTop) (w - 45 * u).roundToInt().toFloat() else w * 1.02f
-        val cy = if (kaaba) 0f else -h * 0.05f
+        val cy = if (kaaba || app) 0f else -h * 0.05f
         val step = (if (small) 9 else 14) * u
         val big = max(w, h)
         val p = stroke(0.9f * u)

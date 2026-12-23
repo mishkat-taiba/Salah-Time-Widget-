@@ -2,7 +2,7 @@
 <!-- The Mawqut mark on a navy disc, for the light themes: the pale gold would vanish on a light ground. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M54,12a42,42 0 1,0 0.01,0z" android:fillColor="#111C2C" />
+    <path android:pathData="M54,14a40,40 0 1,0 0.01,0z" android:fillColor="#111C2C" />
     <group android:scaleX="0.775" android:scaleY="0.775" android:translateX="16.8" android:translateY="15.25">
         <path android:pathData="M8,50 L88,50" android:strokeColor="#5A6E90" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000" />
         <path android:pathData="M80,50 A32,32 0 0,1 16,50" android:strokeColor="#5A6E90" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000" />

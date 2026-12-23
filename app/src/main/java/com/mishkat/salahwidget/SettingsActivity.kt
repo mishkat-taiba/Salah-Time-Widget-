@@ -222,10 +222,11 @@ open class SettingsActivity : Activity() {
         val c2 = ui.card(col)
         ui.navRow(c2, "Fajr begins", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
         ui.segRow(c2, "Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0, "Standard: Shafi'i, Maliki, Hanbali") { prefs.hanafiAsr = it == 1 }
-        ui.navRow(c2, "Isha adhan", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
+        // in the order they come in the evening: the Shafaq (when Isha begins), then the Isha adhan
         if (prefs.ishaFixed) {
             ui.segRow(c2, "Shafaq", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Maghrib ends; Isha begins. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
         }
+        ui.navRow(c2, "Isha adhan", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
         ui.section(col, "Ramadan and night")
         val c3 = ui.card(col)
         ui.switchRow(c3, "Ramadan Isha delay", prefs.ramadanDelay, "Adds time to Isha throughout Ramadan") { prefs.ramadanDelay = it; render() }

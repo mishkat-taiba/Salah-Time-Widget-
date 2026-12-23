@@ -105,6 +105,13 @@ class MainActivity : Activity(), SensorEventListener {
         i?.getStringExtra("keep_sub")?.let { sub = it; i.removeExtra("keep_sub") }
     }
 
+    // The app handles screen changes itself (so the page isn't restarted). Folding or unfolding a phone changes the width,
+    // so redraw the page for it: one month when narrow, two when wide.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        render()
+    }
+
     override fun onResume() {
         super.onResume()
         render()
@@ -717,10 +724,13 @@ class MainActivity : Activity(), SensorEventListener {
         titles.addView(ui.text(if (hijriFirst) hijriName else gregName, 17f, medium = true), ui.lp())
         titles.addView(ui.text(if (hijriFirst) gregRange else hijriRange, Tok.CAPTION, ui.p.muted).apply { setPadding(0, ui.px(3), 0, 0) }, ui.lp())
         titleRow.addView(titles, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (first) titleRow.addView(ui.roundButton("\u21C5", "Swap Hijri and Gregorian") {
-            prefs.calendarHijriFirst = !prefs.calendarHijriFirst; calOffset = 0; render()
-        })
+        // the same Hijri | Gregorian switch as on the month widget. Beside the title on a phone; under it when two months
+        // share the width, so the month name is never cut short.
+        val beside = resources.configuration.screenWidthDp < 600
+        val pill = if (first) calSwitch(hijriFirst) else null
+        if (pill != null && beside) titleRow.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_VERTICAL })
         block.addView(titleRow, ui.lp())
+        if (pill != null && !beside) block.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(8) })
 
         val week = ui.horizontal().apply { setPadding(0, ui.px(10), 0, ui.px(4)) }
         for (w in listOf("S", "M", "T", "W", "T", "F", "S"))
@@ -748,6 +758,24 @@ class MainActivity : Activity(), SensorEventListener {
             Occasions.keyForLine(l)?.let { k -> setOnClickListener { subBack = null; sub = "occasion:$k"; render() } }
         }, ui.lp())
         return block
+    }
+
+    /** Hijri | Gregorian, an outlined pill with the chosen side filled, as on the month widget. */
+    private fun calSwitch(hijriFirst: Boolean): View {
+        val pill = ui.horizontal().apply {
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.px(20).toFloat(); setStroke(ui.px(1), ui.p.line) }
+            setPadding(ui.px(3), ui.px(3), ui.px(3), ui.px(3))
+        }
+        listOf("Hijri" to true, "Gregorian" to false).forEach { (label, hijri) ->
+            val on = hijri == hijriFirst
+            pill.addView(ui.text(label, Tok.LABEL, if (on) ui.p.accent else ui.p.text).apply {
+                gravity = Gravity.CENTER; minHeight = ui.px(34); setPadding(ui.px(12), 0, ui.px(12), 0)
+                if (on) background = ui.round(ui.p.plate, 17f)
+                contentDescription = "$label calendar" + if (on) ", selected" else ""
+                setOnClickListener { if (!on) { prefs.calendarHijriFirst = hijri; calOffset = 0; render() } }
+            })
+        }
+        return pill
     }
 
     private fun dayCell(ed: Long, todayEd: Long, hijriFirst: Boolean): View {

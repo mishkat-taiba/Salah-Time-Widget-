@@ -246,7 +246,7 @@ class Ui(val a: Activity) {
         val row = horizontal().apply { minimumHeight = px(56) }
         // on the light themes the mark sits on a navy disc, as on the app icon, so its gold still reads
         if (logo) row.addView(android.widget.ImageView(a).apply { setImageResource(if (p.light) R.drawable.logo_disc else R.drawable.ic_launcher_fg); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = -px(10); marginEnd = px(0) })
+            LinearLayout.LayoutParams(px(46), px(46)).apply { marginStart = -px(if (p.light) 5 else 10); marginEnd = px(if (p.light) 5 else 0) })
         row.addView(text(title, 24f, medium = true).apply { letterSpacing = -0.01f }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.forEach { row.addView(it) }
         col.addView(row, lp())
