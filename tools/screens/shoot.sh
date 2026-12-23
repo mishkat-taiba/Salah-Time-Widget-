@@ -6,8 +6,9 @@ PKG=com.mishkat.salahwidget
 OUT=screens
 mkdir -p "$OUT"
 # No adb call may hang the run: each gets 45 s. Progress goes to the log, and whatever was shot is zipped even if the job stops.
-adb() { timeout 45 command adb "$@"; }
-finish() { mkdir -p "$OUT"; command adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null; command adb logcat -d -t 400 > "$OUT/logcat-tail.txt" 2>/dev/null; (cd "$OUT" && zip -qr ../screens.zip .); }
+ADB=$(command -v adb)
+adb() { timeout 45 "$ADB" "$@"; }
+finish() { mkdir -p "$OUT"; "$ADB" logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null; "$ADB" logcat -d -t 400 > "$OUT/logcat-tail.txt" 2>/dev/null; (cd "$OUT" && zip -qr ../screens.zip .); }
 trap finish EXIT
 adb install -r Mawqut.apk
 adb root >/dev/null 2>&1; sleep 2
