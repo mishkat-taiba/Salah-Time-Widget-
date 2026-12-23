@@ -534,7 +534,7 @@ open class SettingsActivity : Activity() {
             runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "Mawqut: prayer times, Hijri calendar, Qibla and sunnah, free with no ads. $STORE_LINK"), "Share Mawqut")) }
         }
-        ui.caption(col, "Every suggestion is read and considered. Thank you for helping make Mawqut better.")
+        ui.caption(col, "Please tell us what works, what does not, and any mistake you find in the times, dates or texts. We take all feedback into account, and we appreciate your support in helping make Mawqut better.")
 
         ui.section(col, "About the app")
         val c = ui.card(col)

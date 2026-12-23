@@ -43,7 +43,7 @@ object Motifs {
             NAVY -> stars(c, w, h, u, fa, small)
             CLASSIC -> lattice(c, w, h, u, ground, fa, small)
             GREEN -> palms(c, w, h, u, ground, fa, small)
-            DESERT -> mountains(c, w, h, u, ground, fa, small, low)
+            DESERT -> mountains(c, w, h, u, ground, fa, small, low, app)
             PAPER -> paper(c, w, h, u, fa, small || app, clockTop, margin = if (small) 8f else 10f)
             MAKKAH -> rings(c, w, h, u, fa, small, clockTop, app)
             MARBLE -> marble(c, w, h, fa)
@@ -246,7 +246,7 @@ object Motifs {
         }
     }
 
-    private fun mountains(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean, low: Boolean = false) {
+    private fun mountains(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean, low: Boolean = false, app: Boolean = false) {
         val rnd = Random(7); val sp = fill()
         repeat(if (small) 28 else 45) {
             val x = rnd.nextFloat() * w; val y = rnd.nextFloat().pow(1.6f) * h * 0.45f
@@ -255,7 +255,8 @@ object Motifs {
         }
         val sand = 0xFFA98C66.toInt()
         // the range's height follows the box up to a point, so on a tall app screen it stays in the lower part
-        val hh = min(h, 410 * u) * (if (low) 0.42f else 1f)
+        // behind a full grid or page the range keeps low; in the app, halfway, so the peak stays below the page content
+        val hh = min(h, 410 * u) * (if (low) 0.42f else if (app) 0.71f else 1f)
         // Jabal al-Nur: a steep, near-symmetric cone on the right with a small notch at the summit, rising from low hills
         fun far(x: Float): Float {
             val d = abs(x - 0.74f) / 0.15f
