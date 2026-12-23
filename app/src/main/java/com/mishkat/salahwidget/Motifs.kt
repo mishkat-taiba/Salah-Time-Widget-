@@ -45,9 +45,9 @@ object Motifs {
             GREEN -> palms(c, w, h, u, ground, fa, small)
             DESERT -> mountains(c, w, h, u, ground, fa, small, low)
             PAPER -> paper(c, w, h, u, fa, small || app, clockTop, margin = if (small) 8f else 10f)
-            MAKKAH -> rings(c, w, h, u, fa, small, clockTop)
+            MAKKAH -> rings(c, w, h, u, fa, small, clockTop, app)
             MARBLE -> marble(c, w, h, fa)
-            ROSE -> roses(c, w, h, u, ground, fa, small)
+            ROSE -> roses(c, w, h, u, ground, fa, small, spray = clockTop || app, top = if (app) inset else 0f)
         }
         // the North Star, in the same place on both night skies
         if (theme == NAVY || theme == DESERT) northStar(c, w * 0.62f, inset + if (small) h * 0.16f else min(h * 0.16f, 30 * u), u, fa)
@@ -126,7 +126,7 @@ object Motifs {
     }
 
     /** Damask Rose: a spray of roses hanging from the top edge between the clock and the weather, and a few fallen petals. */
-    private fun roses(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean) {
+    private fun roses(c: Canvas, w: Float, h: Float, u: Float, ground: Int, fa: Float, small: Boolean, spray: Boolean, top: Float) {
         val ink = 0xFFE8C0CA.toInt()
         val petal = fill().apply { color = argb(0xE8AFC0, 0.59f * fa) }
         val rnd = Random(9)
@@ -136,9 +136,12 @@ object Motifs {
             c.save(); c.rotate(rnd.nextFloat() * 180f, fx * w, fy * h)
             c.drawOval(RectF(fx * w - s, fy * h - s * 0.62f, fx * w + s, fy * h + s * 0.62f), petal); c.restore()
         }
+        // The spray needs the open space between a clock and the weather. Widgets without that (the ring, the Hijri date,
+        // the month, the duʿāʾ) keep only the petals.
+        if (!spray) return
         val k = if (small) 0.7f else 1f
         val x0 = if (small) w * 0.72f else max(w * 0.6f, w - 105 * u)
-        c.save(); c.translate(x0, 0f); c.scale(k * u, k * u)
+        c.save(); c.translate(x0, top); c.scale(k * u, k * u)
         val line = stroke(0.8f).apply { color = argb(ink, fa) }
         fun mixed(t: Float) = fill().apply { color = argb(Tone.mix(ground, ink, t), fa) }
         fun curve(vararg p: Float) = Path().apply { moveTo(p[0], p[1]); cubicTo(p[2], p[3], p[4], p[5], p[6], p[7]) }
@@ -313,20 +316,23 @@ object Motifs {
 
     private const val GOLD = 0xD9B25C
 
-    private fun rings(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean, clockTop: Boolean) {
+    private fun rings(c: Canvas, w: Float, h: Float, u: Float, fa: Float, small: Boolean, clockTop: Boolean, app: Boolean = false) {
         // over the weather the Kaaba comes in from the top edge, three of its sides showing, and the rings go round it
         val side = (h * 0.056f).coerceIn(12 * u, 18 * u).roundToInt().toFloat() // the half that shows; the whole is twice this
-        val cx = if (clockTop) (w - 45 * u).roundToInt().toFloat() else w * 1.02f; val cy = if (clockTop) 0f else -h * 0.05f
+        // in the app the Kaaba comes in from the top of the screen, between the title and the settings button
+        val kaaba = clockTop || app
+        val cx = if (app) (w * 0.62f).roundToInt().toFloat() else if (clockTop) (w - 45 * u).roundToInt().toFloat() else w * 1.02f
+        val cy = if (kaaba) 0f else -h * 0.05f
         val step = (if (small) 9 else 14) * u
         val big = max(w, h)
         val p = stroke(0.9f * u)
-        var r = if (clockTop) side * 1.42f + 3 * u else step
+        var r = if (kaaba) side * 1.42f + 3 * u else step
         while (r < big * 1.3f) {
             val a = 0.42f * max(0f, 1 - r / (big * (if (small) 1.1f else 0.95f)))
             if (a > 0.01f) { p.color = argb(Tone.mix(0xFF000000.toInt(), 0xFFD4AF5A.toInt(), 0.75f), a * fa); c.drawCircle(cx, cy, r, p) }
             r += step
         }
-        if (clockTop) c.drawRect(cx - side, 0f, cx + side, side, fill().apply { color = argb(GOLD, fa) })
+        if (kaaba) c.drawRect(cx - side, 0f, cx + side, side, fill().apply { color = argb(GOLD, fa) })
     }
 
     /** Makkah's gold band: two fine gold rules with a soft gold sheen between them, fading out at both ends. */
