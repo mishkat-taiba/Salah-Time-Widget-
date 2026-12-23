@@ -26,4 +26,6 @@ F = [
 ("min after Maghrib. Maghrib's own time ends earlier","د بعد المغرب. وينتهي وقت المغرب قبل ذلك"),
 ("Sunnah tab","صفحة السنن"),
 ("Feedback:","للملاحظات:"),
+("Ḥanafī","الحنفي"),("Shāfiʿī","الشافعي"),("Mālikī","المالكي"),("Ḥanbalī","الحنبلي"),
+("Hanafi","الحنفي"),("Shafi'i","الشافعي"),("Maliki","المالكي"),("Hanbali","الحنبلي"),
 ]

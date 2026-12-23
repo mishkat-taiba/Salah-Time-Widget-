@@ -391,7 +391,11 @@ open class SettingsActivity : Activity() {
         // Size, font and the extra times
         if (main) {
             val c3 = ui.card(col, 8)
-            if (showsTop) ui.pairSegRow(c3, "Clock", sizeNames(), prefs.clockSize, "Text", sizeNames(), prefs.textSize) { which, v ->
+            // Arabic size words do not fit two to a row: one row each
+            if (showsTop && Tr.ar) {
+                ui.segRow(c3, "Clock", sizeNames(), prefs.clockSize) { prefs.clockSize = it; refreshPreview() }
+                ui.segRow(c3, "Text", sizeNames(), prefs.textSize) { prefs.textSize = it; refreshPreview() }
+            } else if (showsTop) ui.pairSegRow(c3, "Clock", sizeNames(), prefs.clockSize, "Text", sizeNames(), prefs.textSize) { which, v ->
                 if (which == 0) prefs.clockSize = v else prefs.textSize = v; refreshPreview()
             } else ui.segRow(c3, "Text", sizeNames(), prefs.textSize) { prefs.textSize = it; refreshPreview() }
             ui.dropRow(c3, "Font", FONT_NAMES, prefs.font) { prefs.font = it; render() }
