@@ -222,7 +222,7 @@ open class SettingsActivity : Activity() {
         val c2 = ui.card(col)
         ui.navRow(c2, "Fajr begins", prefs.fajrAuth.label.substringBefore(" (")) { open("fajr") }
         ui.segRow(c2, "Asr", listOf("Standard", "Hanafi"), if (prefs.hanafiAsr) 1 else 0, "Standard: Shafi'i, Maliki, Hanbali") { prefs.hanafiAsr = it == 1 }
-        ui.navRow(c2, "Isha begins", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
+        ui.navRow(c2, "Isha adhan", prefs.ishaLabel().substringBefore(" (")) { open("isha") }
         if (prefs.ishaFixed) {
             ui.segRow(c2, "Shafaq", listOf("Red", "White"), if (prefs.maghribEndsWhite) 1 else 0, "Maghrib ends; Isha begins. White: Hanafi") { prefs.maghribEndsWhite = it == 1 }
         }
@@ -280,12 +280,12 @@ open class SettingsActivity : Activity() {
             val t = PrayerCalc.fajrWith(today, prefs, m)?.let { Fmt.time(this, it) } ?: ""
             ui.choiceRow(c, m.label, prefs.fajrAuth == m, value = t) { prefs.fajrAuth = m; back() }
         }
-        ui.caption(col, "All agree that Fajr begins at true dawn, when light spreads sideways along the horizon. Authorities differ on when that light can first be seen, so their times differ. The surest way is to watch the dawn yourself on a clear horizon and pick the time that matches. Fajr ends at sunrise.")
+        ui.caption(col, "All agree that Fajr begins at true dawn, when light spreads sideways along the horizon. Authorities in different countries estimate differently when that light first becomes visible, so their times differ. The surest way is to watch the dawn on a clear horizon: once the light spreads sideways along it, Fajr has begun.")
     }
 
     private fun isha(col: LinearLayout) {
-        ui.header(col, "Isha begins", backAction())
-        ui.subtitle(col, "Times are for today in ${prefs.place}, before any Ramadan delay.")
+        ui.header(col, "Isha adhan", backAction())
+        ui.subtitle(col, "When the adhan for Isha is called. Isha itself begins at the Shafaq. Times are for today in ${prefs.place}, before any Ramadan delay.")
         val today = PrayerCalc.today(System.currentTimeMillis())
         fun at(choice: String) = PrayerCalc.ishaWith(today, prefs, choice)?.let { Fmt.time(this, it) } ?: ""
         ui.section(col, "By twilight")
