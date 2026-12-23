@@ -144,6 +144,7 @@ open class SettingsActivity : Activity() {
             "model" -> model(col)
             "appearance" -> appearance(col)
             "about" -> about(col)
+            "credits" -> credits(col)
             "notify" -> notifications(col)
             "voice" -> voice(col)
             "each" -> each(col)
@@ -510,10 +511,48 @@ open class SettingsActivity : Activity() {
 
     private fun about(col: LinearLayout) {
         ui.header(col, "About", backAction())
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("") ?: ""
+        // the dedication
+        val d = ui.card(col)
+        fun line(t: String, size: Float, color: Int, medium: Boolean = false, top: Int = 0) =
+            d.addView(ui.text(t, size, color, medium, lines = 3).apply { gravity = android.view.Gravity.CENTER; setPadding(0, ui.px(top), 0, 0) }, ui.lp())
+        line("\u0635\u062F\u0642\u0629 \u062C\u0627\u0631\u064A\u0629", 22f, ui.p.accent, top = 16)
+        line("Sadaqa j\u0101riya for", Tok.CAPTION, ui.p.muted, top = 8)
+        line("Mohamed Hameduddin", 19f, ui.p.text, medium = true, top = 2)
+        line("\u0645\u062D\u0645\u062F \u062D\u0627\u0645\u062F \u0627\u0644\u062F\u064A\u0646", 19f, ui.p.text, top = 2)
+        line("Please remember him in your du\u02BF\u0101\u02BE.", Tok.BODY, ui.p.muted, top = 10)
+        line("Free to use. No ads, no purchases, no account.", Tok.CAPTION, ui.p.muted, top = 6)
+        d.addView(android.view.View(this), ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.px(14)))
+
+        ui.section(col, "Help us improve")
+        val h = ui.card(col)
+        ui.navRow(h, "Send feedback") {
+            runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$FEEDBACK_EMAIL")).putExtra(Intent.EXTRA_SUBJECT, "Mawqut feedback ($v)")) }
+                .onFailure { Toast.makeText(this, FEEDBACK_EMAIL, Toast.LENGTH_LONG).show() }
+        }
+        ui.navRow(h, "Share Mawqut") {
+            runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "Mawqut: prayer times, Hijri calendar, Qibla and sunnah, free with no ads. $STORE_LINK"), "Share Mawqut")) }
+        }
+        ui.caption(col, "Every suggestion is read and considered. Thank you for helping make Mawqut better.")
+
+        ui.section(col, "About the app")
         val c = ui.card(col)
-        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("")
-        ui.navRow(c, "Version", v ?: "") {}
+        ui.navRow(c, "Version", v) {}
+        ui.navRow(c, "Privacy policy") { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_LINK))) } }
+        ui.navRow(c, "Sources and credits") { open("credits") }
         ui.caption(col, "Prayer times and the Hijri calendar are calculated on the phone. Weather comes from Open-Meteo.")
+    }
+
+    private fun credits(col: LinearLayout) {
+        ui.header(col, "Sources and credits", backAction())
+        fun block(title: String, body: String) { ui.section(col, title); ui.caption(col, body) }
+        block("Prayer times", "Calculated on the phone, by the methods of Umm al-Qura, the Muslim World League, ISNA, the Egyptian General Authority, the University of Islamic Sciences in Karachi, the Gulf Region, Kuwait, Qatar, Dubai and Turkey's Diyanet.")
+        block("Hijri calendar", "The Umm al-Qura calendar, calculated on the phone, with your own adjustment of a day either way.")
+        block("Weather and places", "Weather data by Open-Meteo.com (CC BY 4.0). Place search by Open-Meteo, using GeoNames (CC BY 4.0).")
+        block("Nearby mosques", "\u00A9 OpenStreetMap contributors, via the Overpass API (ODbL).")
+        block("Sunnah texts", "Qur'anic verses and hadith with their references, shown on each page.")
+        block("Published by", "Mishkat Taiba. Feedback: $FEEDBACK_EMAIL")
     }
 
     private fun notifications(col: LinearLayout) {
@@ -695,3 +734,7 @@ open class SettingsActivity : Activity() {
         render()
     }
 }
+
+const val FEEDBACK_EMAIL = "mishkat.taiba@gmail.com"
+const val PRIVACY_LINK = "https://mishkat-taiba.github.io/mawqut/privacy/"
+const val STORE_LINK = "https://play.google.com/store/apps/details?id=com.mishkat.mawqut"
